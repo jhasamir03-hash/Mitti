@@ -210,4 +210,6 @@ export const BIOMES: Biome[] = [
   { name: 'Daldal', grass: [104, 126, 62], animals: ['pig', 'cow'] },
   { name: 'Gulabi Van', grass: [160, 200, 104], animals: ['sheep', 'rabbit', 'hen'] },
   { name: 'Kukurmutta Desh', grass: [130, 150, 110], animals: ['cow', 'pig'] },
+  { name: 'Agnilok', grass: [112, 52, 38], animals: [] },
+  { name: 'Antim Dweep', grass: [126, 112, 176], animals: [] },
 ]

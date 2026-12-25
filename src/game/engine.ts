@@ -42,6 +42,7 @@ export interface Snapshot {
 }
 interface Save {
   v: 1
+  dimension?: 'overworld' | 'nether' | 'end'
   seed: number
   edits: [string, number[]][]
   p: [number, number, number]
@@ -60,11 +61,14 @@ interface Drop {
   v: THREE.Vector3
   age: number
 }
-const SAVE = 'mitti-world-v1', PREFS = 'mitti-settings-v1'
+const SAVE = 'mitti-world-v1', DIMENSION = 'mitti-dimension-v1', WORLD_SEED = 'mitti-world-seed-v1', PREFS = 'mitti-settings-v1'
 const REPLACE = new Set([0, B.water, B.tallgrass, B.fern, B.deadbush])
 const FRAGILE = new Set(BLOCKS.filter((b) => b.shape === 'cross' || b.shape === 'torch' || b.shape === 'cactus').map((b) => b.id))
 const GRAVITY = 26
 const HW = 0.3
+
+type Dimension = 'overworld' | 'nether' | 'end'
+const DIMENSIONS: Dimension[] = ['overworld', 'nether', 'end']
 
 function read<T>(k: string): T | null {
   try {
@@ -72,6 +76,11 @@ function read<T>(k: string): T | null {
   } catch {
     return null
   }
+}
+
+function readDimension(): Dimension {
+  const value = read<unknown>(DIMENSION)
+  return DIMENSIONS.includes(value as Dimension) ? (value as Dimension) : 'overworld'
 }
 
 function readSettings(): Partial<Settings> {
@@ -86,8 +95,8 @@ function readSettings(): Partial<Settings> {
   }
 }
 
-function readSave(): Save | null {
-  const value = read<unknown>(SAVE)
+function readSave(dimension: Dimension): Save | null {
+  const value = read<unknown>(`${SAVE}-${dimension}`) ?? (dimension === 'overworld' ? read<unknown>(SAVE) : null)
   if (!value || typeof value !== 'object') return null
   const v = value as Record<string, unknown>
   const vector = (x: unknown): x is [number, number, number] =>
@@ -119,7 +128,7 @@ function readSave(): Save | null {
     if (data.length) edits.push([entry[0], data])
   }
   return {
-    v: 1, seed: v.seed, p: v.p as [number, number, number], spawn: v.spawn as [number, number, number],
+    v: 1, dimension, seed: v.seed, p: v.p as [number, number, number], spawn: v.spawn as [number, number, number],
     yaw: v.yaw as number, pitch: v.pitch as number, hp: v.hp as number, food: v.food as number,
     time: Math.max(0, v.time as number), slots, edits,
   }
@@ -205,7 +214,8 @@ export class Engine {
 
   constructor(private canvas: HTMLCanvasElement) {
     const touch = matchMedia('(pointer: coarse)').matches
-    const save = readSave()
+    const dimension = readDimension()
+    const save = readSave(dimension)
     const settings: Settings = { view: touch ? 5 : 8, shadows: true, sound: true, look: 1, ...readSettings() }
     this.state = {
       phase: 'loading', progress: 0, hp: 20, food: 20, air: 10, slots: this.inv.slots, sel: 0, cam: 0, crouch: false,
@@ -230,8 +240,10 @@ export class Engine {
     this.sky.light.castShadow = settings.shadows
     this.sound.enabled = settings.sound
 
-    this.seed = save?.seed ?? Math.floor(Math.random() * 2 ** 30)
-    this.world = new World(mats, this.seed, save?.edits ?? [])
+    const storedSeed = read<unknown>(WORLD_SEED)
+    this.seed = save?.seed ?? (typeof storedSeed === 'number' && Number.isFinite(storedSeed) ? storedSeed : Math.floor(Math.random() * 2 ** 30))
+    try { localStorage.setItem(WORLD_SEED, JSON.stringify(this.seed)) } catch { /* world seed remains in memory */ }
+    this.world = new World(mats, this.seed, save?.edits ?? [], dimension)
     this.world.radius = settings.view
     this.world.onError = () => this.set({ phase: 'error' })
     this.world.onReady = (s) => {
@@ -335,10 +347,22 @@ export class Engine {
         .catch(() => {})
     } else this.lock()
   }
+  changeDimension(next: Dimension) {
+    const current = readDimension()
+    if (current === next) return
+    this.save()
+    // The world being left behind is discarded; block unload handlers from saving it under the new dimension.
+    this.wiped = true
+    try { localStorage.setItem(DIMENSION, JSON.stringify(next)) } catch { /* dimension travel unavailable without storage */ }
+    location.reload()
+  }
   newWorld() {
     this.wiped = true
     try {
       localStorage.removeItem(SAVE)
+      for (const d of ['overworld', 'nether', 'end']) localStorage.removeItem(`${SAVE}-${d}`)
+      localStorage.removeItem(DIMENSION)
+      localStorage.removeItem(WORLD_SEED)
     } catch { /* storage blocked: nothing to clear */ }
     location.reload()
   }
@@ -398,6 +422,25 @@ export class Engine {
       localStorage.setItem(PREFS, JSON.stringify(settings))
     } catch { /* preferences are optional */ }
   }
+  get score() {
+    // Survival score: 100 points for each full day completed.
+    return Math.max(0, (this.days - 1) * 100)
+  }
+  returnToTitle() {
+    this.save()
+    // The save written while dead already holds the respawn position and full health,
+    // so bring the live player back in line with it before the next "continue".
+    if (this.state.hp <= 0) {
+      this.p.set(this.spawn[0] + 0.5, this.spawn[1], this.spawn[2] + 0.5)
+      this.v.set(0, 0, 0)
+      this.placed = false
+      this.mobs.clearHostile()
+      this.set({ hp: 20, food: 20, air: 10 })
+    }
+    this.release()
+    if (document.pointerLockElement) document.exitPointerLock()
+    this.set({ phase: 'menu', panel: null })
+  }
   respawn() {
     this.p.set(this.spawn[0] + 0.5, this.spawn[1], this.spawn[2] + 0.5)
     this.v.set(0, 0, 0)
@@ -442,7 +485,10 @@ export class Engine {
       if (e.code === 'Space' || e.code === 'Tab') e.preventDefault()
       if (e.repeat) return
       this.keys.add(e.code)
-      if (e.code === 'KeyE') this.open('hand')
+      if (e.code === 'KeyN') this.changeDimension('nether')
+      else if (e.code === 'KeyO') this.changeDimension('overworld')
+      else if (e.code === 'KeyX') this.changeDimension('end')
+      else if (e.code === 'KeyE') this.open('hand')
       else if (e.code === 'KeyV') this.switchCam()
       else if (e.code === 'KeyC') this.toggleCrouch()
       else if (e.code === 'ShiftLeft') this.toggleCrouch(true)
@@ -588,9 +634,10 @@ export class Engine {
     this.syncInv()
   }
   private sleep(h: Hit) {
-    this.spawn = [h.x, h.y + 1, h.z]
     if (this.sky.day > 0.5) return this.toast('Yahan ab aapka ghar hai. Raat ko so sakte hain.')
     if (this.mobs.list.some((m) => m.s.hostile && m.p.distanceTo(this.p) < 9)) return this.toast('Aas paas khatra hai!')
+    // Only register the bed as the respawn point after sleeping is actually allowed.
+    this.spawn = [h.x, h.y + 1, h.z]
     this.time = (Math.floor(this.time / DAY) + (this.time % DAY > DAY * 0.4 ? 1 : 0)) * DAY + 0.03 * DAY
     this.mobs.clearHostile()
     this.toast('Subah ho gayi')
@@ -859,6 +906,11 @@ export class Engine {
     }
     const was = this.ground
     const r = w.move(this.p, this.v, HW, h, dt)
+    const beforeMobPush = this.p.clone()
+    this.mobs.resolvePlayerCollision(this.p, HW, h)
+    // Remove velocity into a creature so the player does not jitter against it.
+    if (this.p.x !== beforeMobPush.x && Math.sign(this.v.x) === Math.sign(this.p.x - beforeMobPush.x)) this.v.x = 0
+    if (this.p.z !== beforeMobPush.z && Math.sign(this.v.z) === Math.sign(this.p.z - beforeMobPush.z)) this.v.z = 0
     this.ground = r.ground
     // step up single blocks when walking with the joystick, and climb out of water
     if (r.wall && len > 0.3) {
@@ -1126,11 +1178,11 @@ export class Engine {
     if (this.state.phase !== 'playing' && this.state.phase !== 'dead') return
     const dead = this.state.phase === 'dead'
     const s: Save = {
-      v: 1, seed: this.seed, edits: this.world.serialize(), p: dead ? [this.spawn[0] + 0.5, this.spawn[1], this.spawn[2] + 0.5] : [this.p.x, this.p.y, this.p.z],
+      v: 1, dimension: readDimension(), seed: this.seed, edits: this.world.serialize(), p: dead ? [this.spawn[0] + 0.5, this.spawn[1], this.spawn[2] + 0.5] : [this.p.x, this.p.y, this.p.z],
       spawn: this.spawn, yaw: this.yaw, pitch: this.pitch, hp: dead ? 20 : this.state.hp, food: dead ? 20 : this.state.food, time: this.time, slots: this.inv.slots,
     }
     try {
-      localStorage.setItem(SAVE, JSON.stringify(s))
+      localStorage.setItem(`${SAVE}-${s.dimension ?? 'overworld'}`, JSON.stringify(s))
     } catch {
       this.toast('Is device par duniya save nahi ho pa rahi')
     }

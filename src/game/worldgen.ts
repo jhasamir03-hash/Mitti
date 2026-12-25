@@ -32,9 +32,10 @@ const MARGIN = 5
 export class WorldGen {
   private n: Noise
   private c: Noise
-  constructor(readonly seed: number) {
-    this.n = new Noise(seed)
-    this.c = new Noise(seed ^ 0x5bd1e995)
+  constructor(readonly seed: number, readonly dimension: 'overworld' | 'nether' | 'end' = 'overworld') {
+    const offset = dimension === 'nether' ? 0x4f1bbcdc : dimension === 'end' ? 0x6d2b79f5 : 0
+    this.n = new Noise(seed ^ offset)
+    this.c = new Noise(seed ^ 0x5bd1e995 ^ offset)
   }
 
   column(x: number, z: number): Col {
@@ -51,7 +52,7 @@ export class WorldGen {
     const mf = smooth(0.1, 0.38, m) * land
     if (mf > 0) {
       const r = 1 - Math.min(1, Math.abs(n.fbm(x / 95 + 9.3, z / 95 + 4.1, 3)) * 2.4)
-      h += mf * (12 + 38 * r * r)
+      h += mf * (8 + 20 * r * r)
     }
     const sf = smooth(0.2, 0.3, hum) * smooth(-0.08, -0.04, temp) * (1 - smooth(0.08, 0.12, temp)) * (1 - mf) * land
     h = lerp(h, SEA + 0.7 + n.n2(x / 13, z / 13) * 1.8, sf * 0.92)
@@ -60,7 +61,7 @@ export class WorldGen {
       const p = n.fbm(x / 58 + 31, z / 58 - 71, 2)
       h += bf * (smooth(0, 0.05, p) * 12 + smooth(0.14, 0.19, p) * 9 + 3)
     }
-    h = Math.max(4, Math.min(WH - 18, Math.floor(h)))
+    h = Math.max(4, Math.min(76, Math.min(WH - 18, Math.floor(h))))
 
     let b: number
     if (h < SEA - 1 && sf < 0.5) b = temp < -0.22 ? Bi.frozen : Bi.ocean
@@ -93,6 +94,7 @@ export class WorldGen {
   }
 
   generate(cx: number, cz: number): GenChunk {
+    if (this.dimension !== 'overworld') return this.generateDimension(cx, cz)
     const blocks = new Uint8Array(CS * CS * WH)
     const biomes = new Uint8Array(CS * CS)
     const X0 = cx * CS, Z0 = cz * CS
@@ -348,8 +350,68 @@ export class WorldGen {
     }
   }
 
+
+  /** Distinct, deterministic terrain for the two alternate dimensions. */
+  private generateDimension(cx: number, cz: number): GenChunk {
+    const blocks = new Uint8Array(CS * CS * WH)
+    const biomes = new Uint8Array(CS * CS)
+    const nether = this.dimension === 'nether'
+    const top = nether ? B.clay_red : B.sandstone
+    const accent = nether ? B.brick : B.ore_gem
+    for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+      const wx = cx * CS + x, wz = cz * CS + z
+      const n = this.n.fbm(wx / (nether ? 34 : 52), wz / (nether ? 34 : 52), 3)
+      const ridge = this.n.fbm(wx / 15, wz / 15, 2)
+      const h = nether ? 34 + Math.floor(n * 12 + ridge * 5) : 42 + Math.floor(n * 8 + ridge * 4)
+      biomes[z * CS + x] = nether ? 21 : 22
+      for (let y = 0; y <= h; y++) {
+        let id = nether ? B.clay_orange : B.stone
+        if (y === 0 || y === 1) id = B.bedrock
+        else if (y >= h - 3) id = top
+        else if (nether && y < 25 && this.c.n3(wx / 19, y / 13, wz / 19) > 0.2) id = B.air
+        else if (!nether && y < 30 && this.c.n3(wx / 24, y / 18, wz / 24) > 0.38) id = B.air
+        if (id !== B.air && y > 4 && hash2(wx, y * 7 + wz, this.seed ^ (nether ? 411 : 977)) > (nether ? 0.997 : 0.994)) id = accent
+        blocks[idx(x, y, z)] = id
+      }
+      // Nether has a dim ember ceiling; the End is a broad, isolated island.
+      if (nether) for (let y = 76; y < WH; y++) blocks[idx(x, y, z)] = y > 108 ? B.bedrock : (y > 103 ? B.stone : B.air)
+      else if (Math.hypot(wx, wz) > 52 + this.n.n2(wx / 24, wz / 24) * 12) {
+        for (let y = 0; y < WH; y++) blocks[idx(x, y, z)] = B.air
+      }
+    }
+    // Ground height at a column, scanning down from the open air below the nether ceiling.
+    const surfaceAt = (x: number, z: number) => {
+      let y = 75
+      while (y > 2 && blocks[idx(x, y, z)] === B.air) y--
+      return y
+    }
+    // Small glowing landmarks: lamp cairns on the nether floor, a gem vein on the End island.
+    if (nether) {
+      for (let i = 0; i < 3; i++) {
+        const x = 1 + Math.floor(hash2(cx, cz, this.seed + i * 19) * (CS - 3))
+        const z = 1 + Math.floor(hash2(cz, cx, this.seed + i * 31) * (CS - 3))
+        const y = surfaceAt(x, z) + 1
+        if (y >= 76) continue
+        for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          const nx = x + dx, nz = z + dz
+          const ny = surfaceAt(nx, nz) + 1
+          if (Math.abs(ny - y) <= 1 && blocks[idx(nx, ny, nz)] === B.air) blocks[idx(nx, ny, nz)] = B.lamp
+        }
+      }
+    } else if (cx === 0 && cz === 0) {
+      const x = 8, z = 8, surface = surfaceAt(x, z)
+      for (let y = Math.max(6, surface - 4); y <= surface; y++) blocks[idx(x, y, z)] = B.ore_gem
+    }
+    return { blocks, biomes }
+  }
+
   /** nearest friendly, dry land to the origin */
   findSpawn() {
+    if (this.dimension !== 'overworld') {
+      const nether = this.dimension === 'nether'
+      const h = (nether ? 34 : 42) + Math.floor(this.n.fbm(0, 0, 3) * (nether ? 12 : 8))
+      return [0, h + 2, 0] as [number, number, number]
+    }
     const ok = new Set<number>([Bi.plains, Bi.meadow, Bi.forest, Bi.birch, Bi.pink])
     let any: [number, number, number] | null = null
     for (let r = 0; r < 120; r++) {

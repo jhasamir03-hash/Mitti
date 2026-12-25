@@ -47,8 +47,8 @@ export class Sky {
       paint(cv.getContext('2d')!)
       const t = new THREE.CanvasTexture(cv)
       t.colorSpace = THREE.SRGBColorSpace
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false, fog: false }))
-      m.renderOrder = -8
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, depthTest: true, fog: false }))
+      m.renderOrder = 3
       return m
     }
     this.sun = disc((g) => {
@@ -59,7 +59,7 @@ export class Sky {
       q.addColorStop(1, 'rgba(255,196,90,0)')
       g.fillStyle = q
       g.fillRect(0, 0, 128, 128)
-    }, 2.3)
+    }, 8.5)
     this.moon = disc((g) => {
       g.fillStyle = '#e9ecf6'
       g.beginPath()
@@ -76,7 +76,7 @@ export class Sky {
       g.beginPath()
       g.arc(82, 54, 27, 0, 7)
       g.fill()
-    }, 1.7)
+    }, 6.5)
     const r = rng(12), p = new Float32Array(900 * 3)
     for (let i = 0; i < 900; i++) {
       const y = r() * 2 - 1, a = r() * 6.283, q = Math.sqrt(1 - y * y)
@@ -84,7 +84,7 @@ export class Sky {
     }
     const sg = new THREE.BufferGeometry()
     sg.setAttribute('position', new THREE.BufferAttribute(p, 3))
-    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#f6f0dc', size: 1.8, sizeAttenuation: false, transparent: true, depthWrite: false, depthTest: false, fog: false }))
+    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#f6f0dc', size: 1.8, sizeAttenuation: false, transparent: true, depthWrite: false, depthTest: true, fog: false }))
     this.stars.renderOrder = -9
 
     // soft clouds: tiling noise on one large sheet
@@ -162,8 +162,8 @@ export class Sky {
       this.fog.far = view
     }
     this.group.position.copy(cam)
-    this.sun.position.copy(this.dir).multiplyScalar(8)
-    this.moon.position.copy(this.dir).multiplyScalar(-8)
+    this.sun.position.copy(this.dir).multiplyScalar(500)
+    this.moon.position.copy(this.dir).multiplyScalar(-500)
     this.sun.lookAt(cam)
     this.moon.lookAt(cam)
     ;(this.stars.material as THREE.PointsMaterial).opacity = (1 - this.day) ** 2

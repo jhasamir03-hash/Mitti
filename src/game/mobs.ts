@@ -84,6 +84,33 @@ export class Mobs {
     })
     this.group.add(rig.root)
   }
+  /** Keep the player from walking through living creatures. */
+  resolvePlayerCollision(player: THREE.Vector3, playerRadius = 0.34, playerHeight = 1.75) {
+    for (const mob of this.list) {
+      if (mob.dying > 0) continue
+      const vertical = player.y < mob.p.y + mob.s.h && player.y + playerHeight > mob.p.y
+      if (!vertical) continue
+      let dx = player.x - mob.p.x
+      let dz = player.z - mob.p.z
+      const min = playerRadius + mob.s.hw
+      const d2 = dx * dx + dz * dz
+      if (d2 >= min * min) continue
+      const d = Math.sqrt(d2)
+      if (d < 0.0001) {
+        dx = 1
+        dz = 0
+      } else {
+        dx /= d
+        dz /= d
+      }
+      const push = min - d + 0.015
+      const nx = player.x + dx * push
+      const nz = player.z + dz * push
+      if (!this.world.overlaps(nx, player.y, player.z, playerRadius, playerHeight)) player.x = nx
+      if (!this.world.overlaps(player.x, player.y, nz, playerRadius, playerHeight)) player.z = nz
+    }
+  }
+
   private remove(i: number) {
     const m = this.list[i]
     this.group.remove(m.rig.root)
@@ -296,13 +323,24 @@ export class Mobs {
     R.legs.forEach((l, i) => (l.rotation.x = R.legs.length === 4 ? (i === 0 || i === 3 ? sw : -sw) : i ? sw : -sw))
     if (m.kind === 'kantak') {
       m.roll -= (v * dt) / 0.45
-      R.body.rotation.x = m.roll
-      R.body.position.y = 0.48 + Math.abs(Math.sin(m.phase * 0.6)) * 0.05
+      R.body.rotation.x = m.roll * 0.18
+      R.body.position.y = 0.58 + Math.abs(Math.sin(m.phase * 0.6)) * 0.035
+      R.head.rotation.x = Math.sin(m.phase * 1.1) * 0.08 + (chase ? -0.16 : 0)
     } else if (m.kind === 'rakh') {
-      const f = Math.sin(m.phase * 0.7) * 0.07
-      R.body.position.y = 0.95 + f
-      R.head.position.y = 1.52 + f * 1.3
-      R.arms.forEach((a, i) => (a.rotation.x = chase ? 1.35 + Math.sin(m.phase + i * 2) * 0.2 : 0.15 + f * 2))
+      const f = Math.sin(m.phase * 0.7) * 0.09
+      R.body.position.y = 0.92 + f
+      R.head.position.y = 1.55 + f * 1.3
+      R.arms.forEach((a, i) => {
+        a.rotation.x = chase ? 1.1 + Math.sin(m.phase * 1.4 + i * 2) * 0.28 : 0.12 + f * 2
+        a.rotation.z = (i ? 1 : -1) * (0.12 + Math.sin(m.phase * 0.8 + i) * 0.12)
+      })
+    } else if (m.kind === 'matka') {
+      R.head.rotation.x = Math.sin(m.phase * 0.8) * 0.08 + (chase ? -0.12 : 0)
+      R.arms.forEach((a, i) => {
+        const side = i ? 1 : -1
+        a.rotation.z = side * (chase ? 0.72 + Math.sin(m.phase * 2 + i) * 0.16 : 0.08 + Math.sin(m.phase * 0.8 + i) * 0.08)
+        a.rotation.x = chase ? -0.18 : Math.sin(m.phase + i * Math.PI) * 0.06
+      })
     } else if (m.kind === 'hen') R.arms.forEach((a, i) => (a.rotation.z = (i ? 1 : -1) * (m.ground ? 0.05 : Math.abs(Math.sin(m.phase * 3)))))
     if (m.kind !== 'kantak') {
       const grazing = !m.walk && !chase && !m.s.hostile && Math.sin(m.phase * 0.12 + m.hp) > 0.55

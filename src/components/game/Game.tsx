@@ -49,10 +49,13 @@ function Screens({ engine }: { engine: Engine }) {
       <Hud engine={engine} s={s} />
       {s.panel && <Panel engine={engine} s={s} />}
       {s.phase === 'dead' && (
-        <div className="over">
-          <h2>Mitti mein mil gaye</h2>
-          <p>Aapka saara saamaan surakshit hai.</p>
-          <button className="big" onClick={() => engine.respawn()}>Phir se utho</button>
+        <div className="death-screen" role="dialog" aria-modal="true" aria-labelledby="death-title">
+          <div className="death-panel">
+            <h2 id="death-title">You Died!</h2>
+            <p className="death-score">Score: {engine.score}</p>
+            <button className="death-primary" onClick={() => engine.respawn()}>Respawn</button>
+            <button className="death-secondary" onClick={() => engine.returnToTitle()}>Title screen</button>
+          </div>
         </div>
       )}
     </>
@@ -104,7 +107,7 @@ function Title({ progress, saved, touch, onPlay, onNew }: TitleProps) {
           <p className="how">
             {touch
               ? 'Tap: rakho ya maaro. Daba ke rakho: todo. Ungli ghumao: chaaron taraf dekho.'
-              : 'WASD chalo, Space koodo, Shift jhuko, V camera, E saamaan. Left click todo, right click rakho.'}
+              : 'WASD chalo, Space koodo, Shift jhuko, V camera, E saamaan, N/O/X dimension. Left click todo, right click rakho.'}
           </p>
         )}
       </div>
