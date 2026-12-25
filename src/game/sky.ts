@@ -7,6 +7,7 @@ export const DAY = 1200
 
 const C = (h: string) => new THREE.Color(h)
 const DAY_TOP = C('#3f86cf'), DAY_LOW = C('#b9d9ea'), NIGHT_TOP = C('#070b1f'), NIGHT_LOW = C('#18213f'), DUSK = C('#f08a4b'), DUSK_TOP = C('#51508f')
+const NETHER_TOP = C('#1c0707'), NETHER_LOW = C('#55180f'), END_TOP = C('#090514'), END_LOW = C('#1d1034')
 const tmp = new THREE.Color(), arr = { r: 0, g: 0, b: 0 }
 
 export class Sky {
@@ -136,17 +137,81 @@ export class Sky {
   }
 
   /** t: 0 = sunrise, 0.25 = noon, 0.5 = sunset, 0.75 = midnight */
-  update(t: number, cam: THREE.Vector3, focus: THREE.Vector3, view: number, under: boolean) {
-    const a = t * Math.PI * 2, alt = Math.sin(a)
-    this.dir.set(Math.cos(a), alt, 0.35).normalize()
-    this.day = smooth(-0.14, 0.2, alt)
-    const dusk = 1 - smooth(0.0, 0.42, Math.abs(alt - 0.02))
-    this.top.copy(NIGHT_TOP).lerp(DAY_TOP, this.day).lerp(DUSK_TOP, dusk * 0.45)
-    this.low.copy(NIGHT_LOW).lerp(DAY_LOW, this.day).lerp(DUSK, dusk * 0.42)
+  update(t: number, cam: THREE.Vector3, focus: THREE.Vector3, view: number, under: boolean, dim: 'overworld' | 'nether' | 'end' = 'overworld') {
     const put = (u: string, c: THREE.Color) => {
       c.getRGB(arr as unknown as THREE.RGB, THREE.SRGBColorSpace)
       ;(this.dome.uniforms[u].value as THREE.Vector3).set(arr.r, arr.g, arr.b)
     }
+    const a = t * Math.PI * 2, alt = Math.sin(a)
+    this.dir.set(Math.cos(a), alt, 0.35).normalize()
+    this.group.position.copy(cam)
+    this.sun.lookAt(cam)
+    this.moon.lookAt(cam)
+    this.stars.rotation.set(0.35, 0, a)
+    const L = this.light
+    // snap the shadow frustum so edges stay still while walking
+    const snap = 2
+    const fx = Math.round(focus.x / snap) * snap, fy = Math.round(focus.y / snap) * snap, fz = Math.round(focus.z / snap) * snap
+    L.target.position.set(fx, fy, fz)
+
+    if (dim !== 'overworld') {
+      const nether = dim === 'nether'
+      this.sun.visible = false
+      this.moon.visible = false
+      this.clouds.visible = false
+      this.stars.visible = !nether
+      this.day = nether ? 0.22 : 0.14
+      this.top.copy(nether ? NETHER_TOP : END_TOP)
+      this.low.copy(nether ? NETHER_LOW : END_LOW)
+      put('top', this.top)
+      put('low', this.low)
+      put('glow', tmp.copy(this.low))
+      ;(this.dome.uniforms.sun.value as THREE.Vector3).set(0.15, 1, 0.1)
+      this.dome.uniforms.amt.value = 0
+      if (nether) {
+        this.fog.color.set('#3c110d')
+        this.fog.near = view * 0.32
+        this.fog.far = view * 0.86
+        L.color.set('#ffc29a')
+        L.intensity = 1.4
+        L.position.set(fx + 14, fy + 52, fz + 10)
+        this.hemi.color.set('#e09a72')
+        this.hemi.groundColor.set('#43170f')
+        this.hemi.intensity = 1.15
+        shared.uSky.value.set('#5a1a12')
+        shared.uSunDir.value.set(0.2, 1, 0.15).normalize()
+        shared.uSunGlow.value = 0.15
+      } else {
+        this.fog.color.set('#140c24')
+        this.fog.near = view * 0.45
+        this.fog.far = view
+        L.color.set('#b9a8ff')
+        L.intensity = 0.85
+        L.position.set(fx + 12, fy + 60, fz + 18)
+        this.hemi.color.set('#8a78c2')
+        this.hemi.groundColor.set('#170e26')
+        this.hemi.intensity = 0.85
+        shared.uSky.value.set('#22143a')
+        shared.uSunDir.value.set(0.15, 1, 0.2).normalize()
+        shared.uSunGlow.value = 0
+      }
+      ;(this.stars.material as THREE.PointsMaterial).opacity = nether ? 0 : 0.85
+      if (under) {
+        this.fog.color.set(nether ? '#5a1408' : '#1d1030')
+        this.fog.near = 0.5
+        this.fog.far = 20
+      }
+      return
+    }
+
+    this.sun.visible = true
+    this.moon.visible = true
+    this.clouds.visible = true
+    this.stars.visible = true
+    this.day = smooth(-0.14, 0.2, alt)
+    const dusk = 1 - smooth(0.0, 0.42, Math.abs(alt - 0.02))
+    this.top.copy(NIGHT_TOP).lerp(DAY_TOP, this.day).lerp(DUSK_TOP, dusk * 0.45)
+    this.low.copy(NIGHT_LOW).lerp(DAY_LOW, this.day).lerp(DUSK, dusk * 0.42)
     put('top', this.top)
     put('low', this.low)
     put('glow', tmp.copy(DUSK).lerp(DAY_LOW, this.day * (1 - dusk)))
@@ -161,13 +226,9 @@ export class Sky {
       this.fog.near = view * 0.55
       this.fog.far = view
     }
-    this.group.position.copy(cam)
     this.sun.position.copy(this.dir).multiplyScalar(500)
     this.moon.position.copy(this.dir).multiplyScalar(-500)
-    this.sun.lookAt(cam)
-    this.moon.lookAt(cam)
     ;(this.stars.material as THREE.PointsMaterial).opacity = (1 - this.day) ** 2
-    this.stars.rotation.set(0.35, 0, a)
     const cm = this.clouds.material as THREE.MeshBasicMaterial
     cm.color.set('#fff').lerp(DUSK, dusk * 0.5).multiplyScalar(0.1 + this.day * 0.9)
     this.clouds.position.set(cam.x, 128, cam.z)
@@ -175,15 +236,11 @@ export class Sky {
     cm.map!.offset.set(((cam.x + drift) / 1240) * 3, (-cam.z / 1240) * 3)
 
     const isSun = alt > -0.02
-    const L = this.light
     L.color.set(isSun ? '#fff1d8' : '#8fa8e6').lerp(DUSK, isSun ? dusk * 0.6 : 0)
     L.intensity = isSun ? smooth(-0.02, 0.22, alt) * 2.5 : smooth(0.02, 0.25, -alt) * 0.38
-    // snap the shadow frustum so edges stay still while walking
-    const snap = 2
-    const fx = Math.round(focus.x / snap) * snap, fy = Math.round(focus.y / snap) * snap, fz = Math.round(focus.z / snap) * snap
-    L.target.position.set(fx, fy, fz)
     L.position.copy(this.dir).multiplyScalar(isSun ? 100 : -100).add(L.target.position)
     this.hemi.color.copy(this.top).lerp(tmp.set('#ffffff'), 0.5)
+    this.hemi.groundColor.set('#8a7560')
     this.hemi.intensity = 0.34 + this.day * 1.35
     shared.uSky.value.copy(this.low).lerp(this.top, 0.35)
     shared.uSunDir.value.copy(this.dir).multiplyScalar(isSun ? 1 : -1)

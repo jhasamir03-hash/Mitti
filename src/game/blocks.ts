@@ -14,13 +14,15 @@ export const TILES = [
   'flower_y', 'flower_r', 'flower_p', 'fern', 'deadbush', 'shroom_r', 'shroom_b', 'glass',
   'wool', 'brick', 'lamp', 'bed_top', 'bed_side', 'water', 'crack0', 'crack1',
   'crack2', 'crack3',
+  'obsidian', 'netherrack', 'soul_sand', 'glowstone', 'nether_brick', 'nether_portal', 'end_stone',
+  'end_frame', 'end_frame_eye', 'end_portal', 'lava', 'ore_gold', 'dragon_egg', 'stone_brick', 'mossy_brick',
 ] as const
 export type Tile = (typeof TILES)[number]
 export const ATLAS_COLS = 16
 export const ATLAS_ROWS = 8
 const T = (n: Tile) => TILES.indexOf(n)
 
-export type Shape = 'cube' | 'cross' | 'water' | 'torch' | 'cactus' | 'bed'
+export type Shape = 'cube' | 'cross' | 'water' | 'lava' | 'torch' | 'cactus' | 'bed'
 export type ToolKind = 'pick' | 'axe' | 'shovel' | 'sword'
 
 export interface Block {
@@ -119,10 +121,31 @@ def('brick', 'Eent', ['brick'], ROCK)
 def('lamp', 'Diya Lamp', ['lamp'], { hard: 0.5, light: 15 })
 def('bed', 'Charpai', ['bed_top', 'planks', 'bed_side'], { hard: 0.6, tool: 'axe', shape: 'bed', opaque: false })
 
+// ---------- Nether and End ----------
+def('obsidian', 'Kaali Shila', ['obsidian'], { hard: 12, tool: 'pick', tier: 3 })
+def('netherrack', 'Narak Patthar', ['netherrack'], { ...ROCK, hard: 0.9 })
+def('soul_sand', 'Atma Ret', ['soul_sand'], { ...DIG, hard: 0.6 })
+def('glowstone', 'Jwala Patthar', ['glowstone'], { hard: 0.5, light: 15 })
+def('nether_brick', 'Narak Eent', ['nether_brick'], { ...ROCK, hard: 2.2 })
+def('nether_portal', 'Narak Dwar', ['nether_portal'], { hard: 1e9, opaque: false, solid: false, light: 12 })
+def('end_stone', 'Ant Patthar', ['end_stone'], { ...ROCK, hard: 2.4 })
+def('end_frame', 'Ant Dwar Chaukhat', ['end_frame'], { hard: 1e9 })
+def('end_frame_eye', 'Ant Dwar Chaukhat (Netra)', ['end_frame_eye', 'end_frame', 'end_frame'], { hard: 1e9, light: 5 })
+def('end_portal', 'Ant Dwar', ['end_portal'], { hard: 1e9, opaque: false, solid: false, light: 14 })
+def('lava', 'Lava', ['lava'], { shape: 'lava', opaque: false, solid: false, hard: 1e9, light: 15 })
+def('ore_gold', 'Sona Khanij', ['ore_gold'], { ...ROCK, hard: 3, tier: 1 })
+def('dragon_egg', 'Ajgar Anda', ['dragon_egg'], { hard: 3, tool: 'pick', tier: 3, light: 4 })
+def('stone_brick', 'Patthar Eent', ['stone_brick'], ROCK)
+def('mossy_brick', 'Kai Wali Patthar Eent', ['mossy_brick'], ROCK)
+
+/** blocks that are generated or made by the world, never carried in the bag */
+export const UNOBTAINABLE = new Set<number>([B.water, B.lava, B.nether_portal, B.end_portal, B.end_frame, B.end_frame_eye])
+
 // ---------- items ----------
 export const I = {
   stick: 100, coal: 101, copper_raw: 102, iron_raw: 103, copper: 104, iron: 105, gem: 106,
   apple: 107, meat: 108, meat_cooked: 109, leather: 110, feather: 111, ash: 112, thorn: 113,
+  blaze_rod: 114, blaze_powder: 115, ender_pearl: 116, eye_ender: 117, gold_raw: 118, gold: 119, firestarter: 120,
 } as const
 
 BLOCKS[B.stone].drop = B.cobble
@@ -134,6 +157,7 @@ BLOCKS[B.ore_coal].drop = I.coal
 BLOCKS[B.ore_copper].drop = I.copper_raw
 BLOCKS[B.ore_iron].drop = I.iron_raw
 BLOCKS[B.ore_gem].drop = I.gem
+BLOCKS[B.ore_gold].drop = I.gold_raw
 BLOCKS[B.deadbush].drop = I.stick
 for (const b of BLOCKS) if (b.name.endsWith('Patte')) b.drop = 0
 
@@ -157,7 +181,7 @@ export interface Item {
   damage: number
 }
 export const ITEMS = new Map<number, Item>()
-for (const b of BLOCKS) if (b.id && b.id !== B.water) ITEMS.set(b.id, { id: b.id, name: b.name, stack: 64, block: b.id, damage: 1 })
+for (const b of BLOCKS) if (b.id && !UNOBTAINABLE.has(b.id)) ITEMS.set(b.id, { id: b.id, name: b.name, stack: 64, block: b.id, damage: 1 })
 const it = (id: number, name: string, food?: number) => ITEMS.set(id, { id, name, stack: 64, food, damage: 1 })
 it(I.stick, 'Danda')
 it(I.coal, 'Koyla')
@@ -173,6 +197,13 @@ it(I.leather, 'Chamda')
 it(I.feather, 'Pankh')
 it(I.ash, 'Rakh')
 it(I.thorn, 'Kaanta')
+it(I.blaze_rod, 'Jwala Danda')
+it(I.blaze_powder, 'Jwala Churn')
+it(I.ender_pearl, 'Ant Moti')
+it(I.eye_ender, 'Ant Netra')
+it(I.gold_raw, 'Kaccha Sona')
+it(I.gold, 'Sona Eent')
+it(I.firestarter, 'Agni Paththar')
 export const toolId = (tier: number, kind: number) => 200 + tier * 10 + kind
 for (let t = 0; t < 5; t++)
   for (let k = 0; k < 4; k++)

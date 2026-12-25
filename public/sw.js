@@ -1,5 +1,5 @@
 /* Mitti service worker: caches the whole game so it opens and plays offline. */
-const VERSION = 'mitti-v1'
+const VERSION = 'mitti-v2'
 const SHELL = `${VERSION}-shell`
 const ASSETS = `${VERSION}-assets`
 const FONTS = `${VERSION}-fonts`
