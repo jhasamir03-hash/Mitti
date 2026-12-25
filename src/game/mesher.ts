@@ -215,9 +215,21 @@ export function buildMesh(cx: number, cz: number, near: GenChunk[]): ChunkMesh {
               const o1 = opq(j + d1), o2 = opq(j + d2)
               const o3 = o1 && o2 ? 1 : opq(j + d1 + d2)
               let s = skyAt(j), l = blkAt(j), k = 1
-              if (!o1) (s += skyAt(j + d1)), (l += blkAt(j + d1)), k++
-              if (!o2) (s += skyAt(j + d2)), (l += blkAt(j + d2)), k++
-              if (!o3) (s += skyAt(j + d1 + d2)), (l += blkAt(j + d1 + d2)), k++
+              if (!o1) {
+                s += skyAt(j + d1)
+                l += blkAt(j + d1)
+                k++
+              }
+              if (!o2) {
+                s += skyAt(j + d2)
+                l += blkAt(j + d2)
+                k++
+              }
+              if (!o3) {
+                s += skyAt(j + d1 + d2)
+                l += blkAt(j + d1 + d2)
+                k++
+              }
               vs[c] = (s / k) * 17
               vb[c] = (Math.max(l / k, bl.light) / 15) * 255
               va[c] = isWater ? 255 : [120, 165, 210, 255][3 - (o1 + o2 + o3)]

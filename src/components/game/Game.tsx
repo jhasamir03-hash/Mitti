@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Engine } from '@/game/engine'
 import { Hud } from './Hud'
+import { InstallButton } from './Install'
 import { Panel } from './Panel'
 import './game.css'
 
@@ -91,6 +92,7 @@ function Title({ progress, saved, touch, onPlay, onNew }: TitleProps) {
                 {sure ? 'Pakka? Purani duniya mit jayegi' : 'Nayi duniya'}
               </button>
             )}
+            <InstallButton />
           </div>
         ) : (
           <div className="load" role="progressbar" aria-label="Duniya ban rahi hai" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>

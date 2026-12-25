@@ -43,6 +43,18 @@
 .over h2 { font-size: clamp(2.4rem, 7vw, 4.4rem); color: var(--marigold); }
 .over p { max-width: 34ch; margin-bottom: 8px; }
 
+/* ---- install ---- */
+.mitti .install { display: inline-flex; align-items: center; gap: 8px; padding: 0.62em 1.05em 0.58em; font-weight: 800; color: var(--cream); background: rgb(43 19 11 / 0.62); border: 2px solid rgb(248 233 205 / 0.5); border-radius: 16px 19px 15px 20px; transition: transform 0.12s, background 0.12s; }
+.mitti .install:hover { background: rgb(43 19 11 / 0.84); }
+.mitti .install:active { transform: translateY(2px); }
+.install-help { z-index: 40; }
+.install-help p { max-width: 38ch; }
+.install-help ol { display: grid; gap: 8px; max-width: 42ch; margin: 4px 0 10px; padding: 0; list-style: none; counter-reset: step; text-align: left; font-weight: 500; }
+.install-help li { display: flex; gap: 10px; align-items: baseline; counter-increment: step; }
+.install-help li::before { content: counter(step); flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 0.82rem; font-weight: 800; color: var(--kiln); background: var(--marigold); }
+.install-close { position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--cream); background: rgb(248 233 205 / 0.16); }
+.install-close svg { width: 22px; height: 22px; }
+
 /* ---- in-game ---- */
 .hud { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 .hud button, .stick { pointer-events: auto; }

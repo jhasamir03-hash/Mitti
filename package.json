@@ -33,6 +33,7 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "1.61.0",
+    "nitro": "^3.0.26122300",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "7.90.0",
@@ -43,7 +44,6 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@netlify/vite-plugin-tanstack-start": "1.4.0",
     "@tailwindcss/vite": "4.3.3",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",

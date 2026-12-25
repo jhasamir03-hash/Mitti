@@ -252,10 +252,16 @@ export class World {
     for (let i = 0; i < steps; i++) {
       const x = p.x + v.x * s
       if (!this.overlaps(x, p.y, p.z, hw, h)) p.x = x
-      else (res.wall = true), (v.x = 0)
+      else {
+        res.wall = true
+        v.x = 0
+      }
       const z = p.z + v.z * s
       if (!this.overlaps(p.x, p.y, z, hw, h)) p.z = z
-      else (res.wall = true), (v.z = 0)
+      else {
+        res.wall = true
+        v.z = 0
+      }
       const y = p.y + v.y * s
       if (!this.overlaps(p.x, y, p.z, hw, h)) p.y = y
       else {

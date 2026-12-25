@@ -94,7 +94,10 @@ export class Mobs {
   private trySpawn(pl: THREE.Vector3, day: number) {
     const w = this.world
     let calm = 0, wild = 0
-    for (const m of this.list) m.s.hostile ? wild++ : calm++
+    for (const m of this.list) {
+      if (m.s.hostile) wild++
+      else calm++
+    }
     const place = (min: number, max: number) => {
       const a = Math.random() * 6.28, r = min + Math.random() * (max - min)
       return [Math.floor(pl.x + Math.cos(a) * r), Math.floor(pl.z + Math.sin(a) * r)]
@@ -230,7 +233,7 @@ export class Mobs {
       if (m.rig.extra) m.rig.extra.visible = m.shorn <= 0
 
       const dy = pl.p.y - m.p.y
-      const chase = pl.alive && (m.anger > 0 || (m.s.hostile && dist < (pl.crouch ? 9 : 18) && Math.abs(dy) < 9))
+      const chase = !!(pl.alive && (m.anger > 0 || (m.s.hostile && dist < (pl.crouch ? 9 : 18) && Math.abs(dy) < 9)))
       let speed = m.s.speed
       if (chase) {
         m.goal = Math.atan2(-dx, -dz)

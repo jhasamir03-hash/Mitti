@@ -1146,7 +1146,7 @@ export class Engine {
     for (const g of this.crackGeo) g.dispose()
     this.outline.geometry.dispose()
     ;(this.outline.material as THREE.Material).dispose()
-    this.crack.material.dispose()
+    ;(this.crack.material as THREE.Material).dispose()
     this.bits.geometry.dispose()
     ;(this.bits.material as THREE.Material).dispose()
     this.rig.mat.dispose()

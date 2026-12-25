@@ -1,0 +1,11 @@
+node_modules
+dist
+.nitro
+.vercel
+.output
+.tanstack
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+src/routeTree.gen.ts
