@@ -41,7 +41,7 @@ export class World {
   onReady: (spawn: [number, number, number]) => void = () => {}
   onError: () => void = () => {}
 
-  constructor(private mats: ReturnType<typeof makeMaterials>, seed: number, edits: [string, number[]][]) {
+  constructor(private mats: ReturnType<typeof makeMaterials>, seed: number, edits: [string, number[]][], dimension: 'overworld' | 'nether' | 'end' = 'overworld') {
     this.worker = new Worker(new URL('./world.worker.ts', import.meta.url), { type: 'module' })
     this.worker.onmessage = (e: MessageEvent<FromWorker>) => this.receive(e.data)
     this.worker.onerror = () => this.onError()
@@ -51,7 +51,7 @@ export class World {
       for (let i = 0; i < l.length; i += 2) m.set(l[i], l[i + 1])
       this.edits.set(k, m)
     }
-    this.send({ t: 'init', seed, edits })
+    this.send({ t: 'init', seed, dimension, edits })
   }
   private send(m: ToWorker) {
     this.worker.postMessage(m)

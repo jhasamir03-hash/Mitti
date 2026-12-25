@@ -76,6 +76,11 @@ export function Hud({ engine, s }: { engine: Engine; s: Snapshot }) {
         <strong>{s.night ? <Moon size={17} /> : <Sun size={17} />}{s.clock}</strong>
         <span>{s.biome}</span>
         <span>Din {s.day}</span>
+        <div className="dimension-controls" aria-label="Dimension badlo">
+          <button onClick={() => engine.changeDimension('overworld')} title="Overworld">World</button>
+          <button onClick={() => engine.changeDimension('nether')} title="Nether">Nether</button>
+          <button onClick={() => engine.changeDimension('end')} title="End">End</button>
+        </div>
       </div>
       <button className="round cam" aria-label="Camera badlo" onClick={() => engine.switchCam()}>
         <SwitchCamera />

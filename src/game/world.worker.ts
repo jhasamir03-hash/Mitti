@@ -2,7 +2,7 @@ import { buildMesh, type ChunkMesh, type MeshData } from './mesher'
 import { WorldGen, type GenChunk } from './worldgen'
 
 export type ToWorker =
-  | { t: 'init'; seed: number; edits: [string, number[]][] }
+  | { t: 'init'; seed: number; dimension: 'overworld' | 'nether' | 'end'; edits: [string, number[]][] }
   | { t: 'load'; cx: number; cz: number }
   | { t: 'mesh'; cx: number; cz: number }
   | { t: 'set'; cx: number; cz: number; i: number; id: number }
@@ -49,7 +49,7 @@ function buffers(m: ChunkMesh): Transferable[] {
 ctx.onmessage = ({ data: m }) => {
   switch (m.t) {
     case 'init':
-      gen = new WorldGen(m.seed)
+      gen = new WorldGen(m.seed, m.dimension)
       for (const [k, list] of m.edits) {
         const e = new Map<number, number>()
         for (let i = 0; i < list.length; i += 2) e.set(list[i], list[i + 1])
