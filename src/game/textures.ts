@@ -245,6 +245,81 @@ const PIXEL: Partial<Record<Tile, Fn>> = {
     const n = fb(x, y, 4, 212)
     return { c: mix([34, 104, 142], [70, 158, 186], n), h: n * 0.6 }
   },
+  obsidian: (x, y) => {
+    const k = cells(x, y, 3, 230), n = fb(x, y, 6, 231)
+    const glass = smooth(0.0, 0.09, k.d2 - k.d1)
+    return { c: mix([10, 8, 18], mix([34, 24, 58], [84, 66, 132], n * 0.65 + k.id * 0.35), glass * (0.5 + n * 0.5)), h: glass * 2.2 + n * 0.5 }
+  },
+  netherrack: (x, y) => {
+    const k = cells(x, y, 5, 232), n = fb(x, y, 6, 233)
+    const crack = smooth(0, 0.08, k.d2 - k.d1)
+    return { c: mix([46, 12, 14], mix([118, 34, 34], [176, 70, 60], n), crack * 0.85 + n * 0.15), h: crack * 2.4 + n }
+  },
+  soul_sand: (x, y) => {
+    const n = fb(x, y, 5, 234), k = cells(x, y, 4, 235)
+    const hollow = k.id > 0.62 && k.d1 < 0.26 ? 0.35 : 1
+    const c = mix([52, 36, 28], [104, 78, 58], n)
+    return { c: [c[0] * hollow, c[1] * hollow, c[2] * hollow], h: n * 1.4 + (hollow < 1 ? -0.5 : 0) }
+  },
+  glowstone: (x, y) => {
+    const k = cells(x, y, 4, 236), k2 = cells(x + 0.4, y + 0.2, 8, 237)
+    const glow = mix([250, 190, 60], [255, 246, 196], smooth(0.0, 0.42, 0.45 - k.d1 + k.id * 0.2))
+    const dark = smooth(0, 0.14, k2.d2 - k2.d1)
+    return { c: mix([168, 92, 34], glow, 0.35 + 0.65 * dark), h: (1 - k.d1) * 2.2 }
+  },
+  nether_brick: bricks([44, 18, 24], [78, 34, 44], [22, 10, 16], 4, 238),
+  nether_portal: (x, y) => {
+    const n = fb(x, y, 4, 240), swirl = 0.5 + 0.5 * Math.sin((x * 3.1 + y * 2.3 + n * 2.4) * Math.PI * 2)
+    const spark = cells(x, y, 6, 241), tw = spark.id > 0.78 && spark.d1 < 0.2
+    const c = mix([86, 28, 192], [226, 150, 255], swirl * 0.85 + n * 0.15)
+    return { c: tw ? mix(c, [255, 244, 255], 0.8) : c, h: swirl * 1.6 }
+  },
+  end_stone: (x, y) => {
+    const k = cells(x, y, 5, 242), n = fb(x, y, 6, 243)
+    const e = smooth(0, 0.16, k.d2 - k.d1)
+    return { c: mix([150, 152, 106], mix([210, 212, 160], [242, 240, 196], k.id * 0.6 + n * 0.4), e), h: e * 2.2 + n * 0.6 }
+  },
+  end_frame: (x, y) => {
+    const edge = Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)), n = fb(x, y, 6, 244)
+    if (edge > 0.4) return { c: mix([120, 146, 112], [176, 198, 148], n), h: 1.8 }
+    if (edge > 0.3) return { c: mix([64, 116, 100], [96, 156, 132], n), h: 2.4 }
+    const rune = Math.abs(Math.sin((x * 4 + y * 4) * Math.PI)) < 0.22 || Math.hypot(x - 0.5, y - 0.5) < 0.09
+    return rune ? { c: [140, 232, 190], h: 0.4 } : { c: mix([22, 38, 40], [44, 76, 72], n), h: 0 }
+  },
+  end_frame_eye: (x, y) => {
+    const edge = Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)), n = fb(x, y, 6, 244)
+    if (edge > 0.4) return { c: mix([120, 146, 112], [176, 198, 148], n), h: 1.8 }
+    if (edge > 0.3) return { c: mix([64, 116, 100], [96, 156, 132], n), h: 2.4 }
+    const dx = x - 0.5, dy = y - 0.5, r = Math.hypot(dx, dy)
+    if (r > 0.2) return { c: mix([16, 50, 46], [34, 92, 82], n), h: 0.4 }
+    const iris = 1 - smooth(0.08, 0.2, r)
+    const slit = Math.abs(dx) < 0.045 && Math.abs(dy) < 0.15
+    return slit ? { c: [8, 16, 14], h: 0 } : { c: mix([90, 232, 176], [214, 255, 220], iris), h: 1.4 }
+  },
+  end_portal: (x, y) => {
+    const n = fb(x, y, 5, 246), k = cells(x, y, 8, 247)
+    const star = k.id > 0.8 && k.d1 < 0.12
+    return star ? { c: k.id > 0.93 ? [190, 255, 238] : [96, 148, 210], h: 0 } : { c: mix([4, 10, 14], [12, 34, 40], n), h: 0 }
+  },
+  lava: (x, y) => {
+    const n = fb(x, y, 4, 248), k = cells(x, y, 4, 249)
+    const hot = smooth(0.25, 0.8, n * 0.7 + k.id * 0.3)
+    return { c: mix([150, 32, 8], mix([248, 128, 24], [255, 232, 120], hot), hot), h: hot * 1.6 }
+  },
+  ore_gold: ore([196, 138, 28], [255, 232, 128]),
+  dragon_egg: (x, y) => {
+    const k = cells(x, y, 4, 250), n = fb(x, y, 5, 251)
+    const scale = smooth(0, 0.1, k.d2 - k.d1)
+    const vein = Math.hypot(((x * 2) % 1) - 0.5, ((y * 2) % 1) - 0.5) > 0.44 ? 0.75 : 0
+    return { c: mix([10, 10, 18], mix([30, 22, 50], [88, 40, 128], vein + n * 0.3), scale * 0.9 + 0.1), h: scale * 2.4 + n * 0.4 }
+  },
+  stone_brick: bricks([108, 108, 112], [150, 148, 146], [64, 62, 66], 4, 252),
+  mossy_brick: (x, y) => {
+    const b = bricks([108, 108, 112], [150, 148, 146], [64, 62, 66], 4, 252)(x, y)
+    const m = fb(x, y, 5, 253), patch = vn(x, y, 8, 254)
+    const moss = smooth(0.42, 0.62, m * 0.6 + patch * 0.5)
+    return { c: mix(b.c, mix([58, 92, 44], [118, 152, 70], vn(x, y, 16, 255)), moss), h: b.h }
+  },
 }
 for (let i = 0; i < 4; i++)
   PIXEL[`crack${i}` as Tile] = (x, y) => {

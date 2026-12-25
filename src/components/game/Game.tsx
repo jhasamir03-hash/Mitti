@@ -106,8 +106,8 @@ function Title({ progress, saved, touch, onPlay, onNew }: TitleProps) {
         {ready && (
           <p className="how">
             {touch
-              ? 'Tap: rakho ya maaro. Daba ke rakho: todo. Ungli ghumao: chaaron taraf dekho.'
-              : 'WASD chalo, Space koodo, Shift jhuko, V camera, E saamaan, N/O/X dimension. Left click todo, right click rakho.'}
+              ? 'Tap: rakho ya maaro. Daba ke rakho: todo. Ungli ghumao: chaaron taraf dekho. Kaali Shila se chaukhat bana kar Agni Paththar se narak ka dwar jalao.'
+              : 'WASD chalo, Space koodo, Shift jhuko, V camera, E saamaan. Left click todo, right click rakho. Kaali Shila ka chaukhat bana kar Agni Paththar se Narak dwar jalao; Ant Netra se stronghold dhoondho.'}
           </p>
         )}
       </div>
