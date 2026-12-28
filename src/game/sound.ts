@@ -66,6 +66,25 @@ export class Sound {
   eat() { this.thud(1100, 0.08, 0.4, 2) }
   splash() { this.thud(1200, 0.35, 0.4, 0.6) }
   creature(pitch: number) { this.tone(pitch, pitch * 0.72, 0.28, 0.12, 'sawtooth') }
+  ignite() { this.thud(320, 0.45, 0.5, 0.8); this.tone(130, 430, 0.38, 0.18, 'sine') }
+  portal() { this.tone(230, 64, 0.95, 0.3, 'sine'); this.thud(180, 0.85, 0.35, 0.5) }
+  eyeThrow() {
+    const at = (this.ctx?.currentTime ?? 0) + 0.08
+    this.tone(740, 1180, 0.32, 0.14, 'triangle')
+    this.tone(980, 1480, 0.4, 0.1, 'sine', at)
+  }
+  eyePlace() { this.tone(560, 920, 0.2, 0.18, 'triangle'); this.thud(900, 0.12, 0.3, 1.4) }
+  barter() {
+    const at = (this.ctx?.currentTime ?? 0) + 0.13
+    this.tone(172, 118, 0.22, 0.16, 'sawtooth')
+    this.tone(232, 158, 0.18, 0.12, 'square', at)
+  }
+  fireball() { this.thud(900, 0.26, 0.42, 1.2); this.tone(520, 140, 0.3, 0.16, 'sawtooth') }
+  roar() { this.tone(120, 44, 1.5, 0.42, 'sawtooth'); this.thud(260, 1.25, 0.5, 0.6) }
+  dragonHurt() { this.tone(300, 88, 0.4, 0.32, 'sawtooth'); this.thud(520, 0.3, 0.5) }
+  explode() { this.thud(120, 0.7, 0.85, 0.5); this.tone(92, 30, 0.62, 0.4, 'sawtooth') }
+  crystal() { this.tone(1200, 360, 0.32, 0.2, 'triangle'); this.thud(1400, 0.2, 0.4, 1.5) }
+  endPortal() { this.tone(160, 52, 1.35, 0.34, 'sine'); this.thud(160, 1.15, 0.3, 0.6) }
 
   /** call every frame */
   tick() {

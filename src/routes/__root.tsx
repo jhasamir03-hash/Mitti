@@ -8,7 +8,7 @@ import { PwaManager } from '@/components/pwa-manager'
 import '../styles.css'
 
 const siteName = 'MITTI: mitti ki duniya'
-const siteDescription = 'Browser mein khelo: clay se bani khuli block duniya. Todo, banao, jaanwaron se milo aur raat se bacho.'
+const siteDescription = 'Browser mein khelo: clay se bani khuli block duniya. Narak ka dwar banao, Blaze aur Piglin se milo, stronghold dhoondho aur Ender Dragon se lado.'
 
 export const Route = createRootRoute({
   head: () => ({

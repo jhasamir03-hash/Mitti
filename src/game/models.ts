@@ -386,6 +386,86 @@ const PLANS: Record<string, () => Plan> = {
       ball('#54291e', 0.12, { p: [0, -0.2, -0.06], s: [1.25, 0.7, 1.4] }),
     ]) })),
   }),
+  // Blaze: a floating ember spirit wreathed in a spinning ring of golden rods.
+  blaze: () => ({
+    body: { at: [0, 1.25, 0], g: merge([
+      ball('#f2a11e', 0.26), ball('#ffd257', 0.17, { p: [0, 0.04, -0.04] }),
+      ...Array.from({ length: 8 }, (_, i) => {
+        const a = (i / 8) * Math.PI * 2, r = i % 2 ? 0.56 : 0.48
+        return cap(i % 2 ? '#e08a1c' : '#ffb238', 0.042, 0.36, {
+          p: [Math.cos(a) * r, i % 2 ? 0.1 : -0.07, Math.sin(a) * r], r: [0, -a, -Math.PI / 2],
+        })
+      }),
+      ...Array.from({ length: 4 }, (_, i) => {
+        const a = (i / 4) * Math.PI * 2 + 0.4
+        return cap('#d97a16', 0.035, 0.26, { p: [Math.cos(a) * 0.3, 0.3, Math.sin(a) * 0.3], r: [Math.sin(a) * 0.4, 0, Math.cos(a) * 0.4] })
+      }),
+    ]) },
+    head: { at: [0, 1.86, 0], g: merge([
+      ball('#f7c53a', 0.24, { p: [0, 0, 0], s: [1, 0.94, 0.95] }),
+      ball('#ffe08a', 0.15, { p: [0, 0.08, -0.08] }),
+      // angry brow and glowing eyes
+      box('#7a3a0e', 0.3, 0.05, 0.06, { p: [0, 0.12, -0.19] }),
+      ball('#2f1205', 0.068, { p: [-0.095, 0.03, -0.2] }), ball('#2f1205', 0.068, { p: [0.095, 0.03, -0.2] }),
+      ball('#fff6d2', 0.036, { p: [-0.095, 0.03, -0.245] }), ball('#fff6d2', 0.036, { p: [0.095, 0.03, -0.245] }),
+      cone('#d97a16', 0.06, 0.2, { p: [-0.12, 0.22, -0.02], r: [0.1, 0, -0.4] }), cone('#d97a16', 0.06, 0.2, { p: [0.12, 0.22, -0.02], r: [0.1, 0, 0.4] }),
+      ball('#ff9b36', 0.05, { p: [0, 0.25, 0.02] }),
+    ]) },
+    arms: [-1, 1].map((side) => ({ at: [side * 0.48, 1.42, 0] as V3, g: merge([
+      cap('#ffb238', 0.045, 0.3, { p: [side * 0.1, 0.06, -0.04], r: [0.2, 0, side * -0.9] }),
+      cap('#e08a1c', 0.038, 0.28, { p: [side * 0.18, -0.06, -0.08], r: [0.5, 0, side * -1.1] }),
+      ball('#ffe08a', 0.075, { p: [side * 0.2, 0.14, -0.14] }),
+    ]) })),
+  }),
+  // Piglin: a gold-loving nether brute with a snout, tusks and a golden blade.
+  piglin: () => ({
+    body: { at: [0, 0.92, 0], g: merge([
+      cap('#b97a62', 0.25, 0.32, { p: [0, 0.22, 0], s: [1.06, 1, 0.82] }),
+      cyl('#5b3a2a', 0.27, 0.33, 0.34, { p: [0, -0.04, 0], s: [1, 1, 0.8] }),
+      ring('#f2c23c', 0.305, 0.042, { p: [0, 0.02, 0], r: [Math.PI / 2, 0, 0], s: [1, 0.8, 1] }),
+      ball('#f2c23c', 0.06, { p: [0, 0.02, -0.25] }),
+      ring('#8a5a34', 0.23, 0.035, { p: [0, 0.34, 0], r: [Math.PI / 2 + 0.2, 0, 0], s: [1, 0.82, 1] }),
+      ball('#6d4a36', 0.16, { p: [0.29, 0.4, 0], s: [1, 0.8, 1.1] }),
+      ball('#6d4a36', 0.16, { p: [-0.29, 0.4, 0], s: [1, 0.8, 1.1] }),
+      ...[0, 1, 2].map((i) => ball('#f2c23c', 0.028, { p: [-0.12 + i * 0.12, -0.13, -0.2] })),
+    ]) },
+    head: { at: [0, 1.48, 0], g: merge([
+      ball('#dba084', 0.24, { p: [0, 0.02, 0], s: [1.04, 1, 0.95] }),
+      cyl('#c98a72', 0.09, 0.105, 0.15, { p: [0, -0.02, -0.25], r: [Math.PI / 2, 0, 0] }),
+      ball('#6d4034', 0.024, { p: [-0.04, -0.02, -0.325] }), ball('#6d4034', 0.024, { p: [0.04, -0.02, -0.325] }),
+      // heavy brow, small bright eyes
+      box('#8a5a48', 0.3, 0.055, 0.06, { p: [0, 0.11, -0.19] }),
+      ball('#1d1412', 0.045, { p: [-0.1, 0.05, -0.19] }), ball('#1d1412', 0.045, { p: [0.1, 0.05, -0.19] }),
+      ball('#ffe9c8', 0.022, { p: [-0.1, 0.055, -0.225] }), ball('#ffe9c8', 0.022, { p: [0.1, 0.055, -0.225] }),
+      // broad ears and tusks
+      ball('#dba084', 0.14, { p: [-0.29, 0.1, 0.02], s: [0.35, 1.15, 0.8], r: [0, 0, 0.4] }),
+      ball('#dba084', 0.14, { p: [0.29, 0.1, 0.02], s: [0.35, 1.15, 0.8], r: [0, 0, -0.4] }),
+      cone('#f4e8cc', 0.045, 0.19, { p: [-0.1, -0.1, -0.22], r: [0.2, 0, -0.25] }),
+      cone('#f4e8cc', 0.045, 0.19, { p: [0.1, -0.1, -0.22], r: [0.2, 0, 0.25] }),
+      ring('#f2c23c', 0.055, 0.016, { p: [0.3, -0.02, 0.04], r: [0, Math.PI / 2, 0] }),
+    ]) },
+    arms: [-1, 1].map((side) => ({ at: [side * 0.33, 1.2, 0] as V3, g: merge([
+      cap('#b97a62', 0.095, 0.34, { p: [0, -0.16, 0], r: [0, 0, side * -0.1] }),
+      ring('#f2c23c', 0.098, 0.032, { p: [0, -0.24, 0], r: [Math.PI / 2, 0, side * -0.1] }),
+      ball('#dba084', 0.105, { p: [0, -0.4, -0.01] }),
+      ...(side > 0 ? [
+        // golden short sword
+        cap('#8a5a34', 0.03, 0.16, { p: [0.02, -0.5, -0.14], r: [1.3, 0, 0] }),
+        box('#f2c23c', 0.06, 0.06, 0.18, { p: [0.02, -0.52, -0.26] }),
+        box('#ffd257', 0.075, 0.05, 0.62, { p: [0.02, -0.52, -0.64] }),
+        cone('#ffe38a', 0.07, 0.16, { p: [0.02, -0.52, -1.0], r: [-Math.PI / 2, 0, 0], s: [1, 1, 0.45] }),
+      ] : []),
+    ]) })),
+    legs: [-1, 1].map(side => ({ at: [side * 0.14, 0.68, 0] as V3, g: merge([
+      cap('#5b3a2a', 0.115, 0.36, { p: [0, -0.3, 0] }),
+      cyl('#7b4a2c', 0.12, 0.13, 0.1, { p: [0, -0.5, 0] }),
+      ball('#3a2418', 0.135, { p: [0, -0.61, -0.06], s: [1, 0.68, 1.5] }),
+    ]) })),
+    extra: { at: [0.38, 1.02, -0.2], g: merge([
+      box('#f2c23c', 0.22, 0.1, 0.13, { p: [0, 0, 0] }),
+      box('#ffe38a', 0.18, 0.06, 0.1, { p: [0, 0.07, 0] }),
+    ]) },
+  }),
 }
 
 export function makeRig(kind: string) {
@@ -444,6 +524,31 @@ const LOOSE: Record<number, () => THREE.BufferGeometry> = {
   [I.feather]: () => merge([cap('#f4e8d2', 0.012, 0.7, { p: [0, 0.3, 0], r: [0, 0, -0.5] }), ball('#2d8a86', 0.24, { p: [0.06, 0.4, 0], s: [0.42, 1.15, 0.12], r: [0, 0, -0.5] })]),
   [I.ash]: () => merge([cone('#6b6670', 0.33, 0.3, { p: [0, 0.2, 0] }), ball('#ff8a3a', 0.04, { p: [0.06, 0.24, -0.16] }), ball('#ff8a3a', 0.03, { p: [-0.08, 0.17, -0.2] })]),
   [I.thorn]: () => merge([cone('#c9b06a', 0.09, 0.68, { p: [0, 0.32, 0], r: [0, 0, -0.6] }), ball('#4e6b2c', 0.12, { p: [-0.17, 0.08, 0] })]),
+  [I.blaze_rod]: () => merge([
+    cap('#d98a1c', 0.055, 0.62, { p: [0, 0.3, 0], r: [0, 0, -0.42] }),
+    ball('#ffd257', 0.105, { p: [0.17, 0.56, 0] }), ball('#ffe9a8', 0.06, { p: [0.14, 0.63, -0.03] }),
+    ring('#ffb238', 0.06, 0.02, { p: [-0.04, 0.2, 0], r: [0, 0, -1.0] }),
+  ]),
+  [I.blaze_powder]: () => merge([
+    cone('#e9921c', 0.3, 0.26, { p: [0, 0.2, 0] }), ball('#ffd257', 0.2, { p: [0, 0.3, 0], s: [1, 0.55, 1] }),
+    ball('#fff0b8', 0.07, { p: [0.1, 0.38, -0.08] }), ball('#ffb238', 0.05, { p: [-0.14, 0.33, -0.05] }), ball('#ffb238', 0.045, { p: [0.03, 0.36, 0.13] }),
+  ]),
+  [I.ender_pearl]: () => merge([
+    ball('#0d5e56', 0.27, { p: [0, 0.32, 0] }), ball('#1f9d88', 0.2, { p: [-0.05, 0.4, -0.07] }), ball('#8ff0d9', 0.06, { p: [-0.14, 0.5, -0.14] }),
+    ring('#0a3f3d', 0.27, 0.025, { p: [0, 0.32, 0], r: [Math.PI / 2, 0, 0] }),
+  ]),
+  [I.eye_ender]: () => merge([
+    ball('#17695c', 0.27, { p: [0, 0.32, 0] }), ball('#2bb498', 0.21, { p: [-0.02, 0.37, -0.08] }),
+    ring('#d7e8a8', 0.16, 0.035, { p: [0, 0.36, -0.18], r: [0.2, 0, 0] }), ball('#9fe6b0', 0.13, { p: [0, 0.36, -0.18], s: [1, 1, 0.5] }),
+    box('#0b1a16', 0.05, 0.2, 0.05, { p: [0, 0.36, -0.24] }), ball('#d9ffe6', 0.035, { p: [-0.07, 0.42, -0.24] }),
+  ]),
+  [I.gold_raw]: () => lump('#d6a12e', '#8f6c2c', 7),
+  [I.gold]: () => ingot('#d9a520', '#f8d96c'),
+  [I.firestarter]: () => merge([
+    cap('#8a4a26', 0.05, 0.34, { p: [-0.14, 0.2, 0], r: [0, 0, -0.7] }),
+    ring('#9ba3ad', 0.2, 0.055, { p: [0.08, 0.42, 0], r: [Math.PI / 2, 0, 0.3] }, 4.2),
+    lump('#3b3b44', '#6d6d78', 9), ball('#ff9b36', 0.07, { p: [0.26, 0.2, -0.08] }),
+  ]),
 }
 
 /** a small textured version of a block, using the terrain material's vertex layout */
@@ -534,3 +639,186 @@ export class ItemModels {
   }
 }
 export const heldTilt = (id: number) => (ITEMS.get(id)?.tool ? 'tool' : id < 100 && id !== B.torch && BLOCKS[id].shape !== 'cross' ? 'block' : 'flat')
+
+// ---------- Ender Dragon and end crystals ----------
+function membrane(color: string, tris: [V3, V3, V3][]): THREE.BufferGeometry {
+  const pos: number[] = []
+  for (const t of tris) for (const p of t) pos.push(...p)
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3))
+  g.computeVertexNormals()
+  const c = new THREE.Color(color), a = new Float32Array(pos.length)
+  for (let i = 0; i < pos.length / 3; i++) a.set([c.r, c.g, c.b], i * 3)
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3))
+  return g
+}
+
+export interface DragonRig {
+  root: THREE.Group
+  mat: THREE.MeshLambertMaterial
+  body: THREE.Mesh
+  neck: THREE.Group[]
+  head: THREE.Group
+  jaw: THREE.Mesh
+  wingL: THREE.Group
+  wingR: THREE.Group
+  wingTipL: THREE.Group
+  wingTipR: THREE.Group
+  tail: THREE.Group[]
+  legs: THREE.Group[]
+}
+
+/** Built facing -z, body at the origin, about 18 units from wingtip to wingtip. */
+export function makeDragon(): DragonRig {
+  const root = new THREE.Group()
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: new THREE.Color('#1b0f2c') })
+  const mesh = (g: THREE.BufferGeometry, cast = true) => {
+    const m = new THREE.Mesh(g, mat)
+    m.castShadow = cast
+    return m
+  }
+  const SCALE = '#40305c', BELLY = '#5c4680', SPIKE = '#1d1530', MEMB = '#7444a0', MEMB2 = '#57327c', BONE = '#2f2444', EYE = '#ff6be8'
+  const body = mesh(merge([
+    cap(SCALE, 0.95, 3.3, { r: [Math.PI / 2, 0, 0] }),
+    ball(BELLY, 0.8, { p: [0, -0.28, 0.1], s: [0.95, 0.7, 2.1] }),
+    ...[-1.35, -0.65, 0.05, 0.75, 1.35].map((z, i) => cone(SPIKE, 0.24, i === 2 ? 0.85 : 0.62, { p: [0, 0.95, z] })),
+    ball(SCALE, 0.78, { p: [0, 0.12, -1.25], s: [1.15, 0.95, 1] }),
+    ball(SCALE, 0.72, { p: [0, 0.05, 1.35], s: [1.05, 0.9, 1] }),
+    ...[-1, 1].map((s) => ball('#2c2038', 0.42, { p: [s * 0.78, 0.32, -0.8], s: [1, 0.9, 1.1] })),
+  ]))
+  root.add(body)
+
+  const neck: THREE.Group[] = []
+  let parent: THREE.Object3D = root
+  const neckAt: V3[] = [[0, 0.6, -1.9], [0, 0.08, -1.25], [0, -0.05, -1.2]]
+  neckAt.forEach((at, i) => {
+    const g = new THREE.Group()
+    g.position.set(...at)
+    g.add(mesh(merge([
+      cap(SCALE, 0.55 - i * 0.06, 0.9, { r: [Math.PI / 2, 0, 0] }),
+      ball(SCALE, 0.56 - i * 0.06, { s: [1, 1, 0.9] }),
+      cone(SPIKE, 0.15, 0.42, { p: [0, 0.56 - i * 0.05, 0.05], r: [-0.2, 0, 0] }),
+    ])))
+    parent.add(g)
+    neck.push(g)
+    parent = g
+  })
+
+  const head = new THREE.Group()
+  head.position.set(0, 0.02, -1.25)
+  head.add(mesh(merge([
+    ball(SCALE, 0.6, { p: [0, 0.05, -0.1], s: [1, 0.9, 1.35] }),
+    ball('#2c2038', 0.44, { p: [0, 0.0, -0.72], s: [0.95, 0.75, 1.2] }),
+    cap(SCALE, 0.24, 0.7, { p: [0, 0.12, -0.72], r: [Math.PI / 2, 0, 0], s: [1, 1, 0.85] }),
+    box(SPIKE, 0.8, 0.16, 0.34, { p: [0, 0.36, -0.55] }),
+    cone(BONE, 0.2, 0.95, { p: [-0.4, 0.52, 0.25], r: [-1.1, 0, -0.55] }),
+    cone(BONE, 0.2, 0.95, { p: [0.4, 0.52, 0.25], r: [-1.1, 0, 0.55] }),
+    cone(BONE, 0.12, 0.5, { p: [-0.3, 0.34, 0.55], r: [-1.3, 0, -0.3] }),
+    cone(BONE, 0.12, 0.5, { p: [0.3, 0.34, 0.55], r: [-1.3, 0, 0.3] }),
+    ...[-1, 1].flatMap((s) => [
+      ball('#0d0812', 0.14, { p: [s * 0.34, 0.2, -0.62] }),
+      ball(EYE, 0.085, { p: [s * 0.34, 0.2, -0.72] }),
+      cone('#e8e0c8', 0.055, 0.24, { p: [s * 0.24, -0.16, -0.98], r: [Math.PI, 0, 0] }),
+      cone('#e8e0c8', 0.04, 0.16, { p: [s * 0.36, -0.12, -0.86], r: [Math.PI, 0, 0] }),
+    ]),
+    ball('#120c18', 0.06, { p: [-0.14, 0.02, -1.08] }),
+    ball('#120c18', 0.06, { p: [0.14, 0.02, -1.08] }),
+  ])))
+  const jaw = mesh(merge([
+    cap('#1d1528', 0.26, 0.86, { p: [0, -0.18, -0.55], r: [Math.PI / 2, 0, 0], s: [1.15, 1, 0.7] }),
+    ...[-0.2, -0.06, 0.08, 0.2].map((x) => cone('#e8e0c8', 0.045, 0.18, { p: [x, -0.04, -1.0], r: [0.3, 0, 0] })),
+  ]))
+  jaw.position.set(0, -0.24, 0)
+  head.add(jaw)
+  parent.add(head)
+
+  const wing = (side: 1 | -1) => {
+    const g = new THREE.Group()
+    g.position.set(side * 0.95, 0.45, -0.35)
+    const boneIn = cap(BONE, 0.17, 3.3, { p: [side * 1.75, 0.12, 0], r: [0, 0, Math.PI / 2] })
+    const claw = cone('#d9c9ff', 0.12, 0.55, { p: [side * 3.55, 0.34, -0.1], r: [0, 0, side * -1.1] })
+    const inner = membrane(MEMB, side === 1
+      ? [[[0, 0, -0.2], [0, 0, 1.7], [3.6, 0.22, 1.95]], [[0, 0, -0.2], [3.6, 0.22, 1.95], [3.6, 0.22, -0.35]]]
+      : [[[0, 0, -0.2], [-3.6, 0.22, 1.95], [0, 0, 1.7]], [[0, 0, -0.2], [-3.6, 0.22, -0.35], [-3.6, 0.22, 1.95]]])
+    g.add(mesh(merge([boneIn, claw])), mesh(inner, false))
+    const tip = new THREE.Group()
+    tip.position.set(side * 3.6, 0.22, 0)
+    const boneOut = cap(BONE, 0.12, 3.6, { p: [side * 1.9, 0.04, 0.1], r: [0, 0, Math.PI / 2] })
+    const tipClaw = cone('#d9c9ff', 0.1, 0.6, { p: [side * 4.1, 0.1, 0.45], r: [0, 0, side * -1.35] })
+    const outer = membrane(MEMB2, side === 1
+      ? [[[0, 0, -0.35], [0, 0, 1.95], [4.2, 0.05, 2.25]], [[0, 0, -0.35], [4.2, 0.05, 2.25], [4.1, 0.1, 0.3]]]
+      : [[[0, 0, -0.35], [-4.2, 0.05, 2.25], [0, 0, 1.95]], [[0, 0, -0.35], [-4.1, 0.1, 0.3], [-4.2, 0.05, 2.25]]])
+    tip.add(mesh(merge([boneOut, tipClaw])), mesh(outer, false))
+    g.add(tip)
+    return { g, tip }
+  }
+  const wl = wing(1), wr = wing(-1)
+  root.add(wl.g, wr.g)
+
+  const tail: THREE.Group[] = []
+  parent = root
+  for (let i = 0; i < 6; i++) {
+    const g = new THREE.Group()
+    g.position.set(0, i === 0 ? 0.1 : -0.02, i === 0 ? 2.0 : 1.1)
+    const r = 0.54 - i * 0.07
+    const parts: THREE.BufferGeometry[] = [
+      cap(SCALE, r, 0.72, { r: [Math.PI / 2, 0, 0] }),
+      cone(SPIKE, 0.14 - i * 0.015, 0.38 - i * 0.03, { p: [0, r + 0.08, 0.05] }),
+    ]
+    if (i === 5) parts.push(cone(MEMB, 0.5, 1.2, { p: [0, 0.05, 0.9], r: [Math.PI / 2, 0, 0], s: [1.4, 1, 0.28] }))
+    g.add(mesh(merge(parts)))
+    parent.add(g)
+    tail.push(g)
+    parent = g
+  }
+
+  const legs: THREE.Group[] = []
+  for (const [x, z] of [[-0.78, -0.95], [0.78, -0.95], [-0.82, 1.05], [0.82, 1.05]] as const) {
+    const g = new THREE.Group()
+    g.position.set(x, -0.62, z)
+    g.add(mesh(merge([
+      cap(SCALE, 0.32, 0.7, { p: [0, -0.36, 0.05], r: [0.45, 0, 0] }),
+      ball('#2c2038', 0.3, { p: [0, -0.8, -0.18], s: [1.15, 0.7, 1.4] }),
+      ...[-0.22, 0, 0.22].map((dx) => cone('#e8e0c8', 0.07, 0.3, { p: [dx, -0.86, -0.5], r: [Math.PI / 2, 0, 0] })),
+    ])))
+    root.add(g)
+    legs.push(g)
+  }
+  return { root, mat, body, neck, head, jaw, wingL: wl.g, wingR: wr.g, wingTipL: wl.tip, wingTipR: wr.tip, tail, legs }
+}
+
+export interface CrystalRig {
+  root: THREE.Group
+  spin: THREE.Group
+  core: THREE.Mesh
+  dispose(): void
+}
+
+export function makeCrystal(): CrystalRig {
+  const root = new THREE.Group()
+  const spin = new THREE.Group()
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
+  const frameMat = new THREE.MeshBasicMaterial({ color: '#fff0ff' })
+  const ring = new THREE.Mesh(merge([
+    part(new THREE.TorusGeometry(0.8, 0.08, 8, 22), '#e9d8ff'),
+    part(new THREE.TorusGeometry(0.8, 0.08, 8, 22), '#ff7bf0', { r: [Math.PI / 2, 0, 0] }),
+    part(new THREE.TorusGeometry(0.62, 0.055, 6, 18), '#b98cff', { r: [0, 0, Math.PI / 2] }),
+    ...Array.from({ length: 4 }, (_, i) => {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4
+      return box('#d9c9ff', 0.16, 0.16, 0.16, { p: [Math.cos(a) * 0.66, 0, Math.sin(a) * 0.66], r: [0.6, a, 0.6] })
+    }),
+  ]), mat)
+  spin.add(ring)
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.48), frameMat)
+  core.scale.set(1, 1.35, 1)
+  root.add(spin, core)
+  return {
+    root, spin, core,
+    dispose: () => {
+      mat.dispose()
+      frameMat.dispose()
+      core.geometry.dispose()
+      ring.geometry.dispose()
+    },
+  }
+}

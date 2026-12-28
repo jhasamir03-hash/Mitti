@@ -66,22 +66,37 @@ function Bar({ v, max, kind, label }: { v: number; max: number; kind: string; la
   )
 }
 
+const DIM_NAMES = { overworld: 'Prithvi', nether: 'Narak', end: 'Ant Dweep' } as const
+
 export function Hud({ engine, s }: { engine: Engine; s: Snapshot }) {
   const stop = (e: React.SyntheticEvent) => e.preventDefault()
   return (
     <div className={`hud ${s.panel ? 'is-under' : ''}`} onContextMenu={stop}>
+      <div className="portal-veil" style={{ opacity: s.portal * 0.95 }} aria-hidden="true" />
       {s.hurt > 0 && <div key={s.hurt} className="ouch" />}
       {s.cam === 0 && !s.touch && <div className="cross" />}
       <div className="info">
         <strong>{s.night ? <Moon size={17} /> : <Sun size={17} />}{s.clock}</strong>
+        <span className="dim-tag">{DIM_NAMES[s.dimension]}</span>
         <span>{s.biome}</span>
         <span>Din {s.day}</span>
-        <div className="dimension-controls" aria-label="Dimension badlo">
-          <button onClick={() => engine.changeDimension('overworld')} title="Overworld">World</button>
-          <button onClick={() => engine.changeDimension('nether')} title="Nether">Nether</button>
-          <button onClick={() => engine.changeDimension('end')} title="End">End</button>
-        </div>
       </div>
+      {s.boss && (
+        <div className="boss" role="meter" aria-label={s.boss.name} aria-valuenow={s.boss.hp} aria-valuemin={0} aria-valuemax={s.boss.max}>
+          <strong>{s.boss.name}</strong>
+          <div className="boss-track"><i style={{ transform: `scaleX(${Math.max(0, s.boss.hp / s.boss.max)})` }} /></div>
+        </div>
+      )}
+      {s.travel && (
+        <div className="travel" role="status" aria-live="polite">
+          <p className="travel-kicker">Duniya badal rahi hai</p>
+          <h2>{s.travel.name}</h2>
+          <div className="load" role="progressbar" aria-label={`${s.travel.name} khul rahi hai`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(s.travel.progress * 100)}>
+            <i style={{ transform: `scaleX(${0.05 + s.travel.progress * 0.95})` }} />
+            <span>Rasta khul raha hai</span>
+          </div>
+        </div>
+      )}
       <button className="round cam" aria-label="Camera badlo" onClick={() => engine.switchCam()}>
         <SwitchCamera />
       </button>

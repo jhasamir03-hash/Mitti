@@ -36,6 +36,13 @@ export const RECIPES: Recipe[] = [
   r('kiln', B.glass, 4, need(B.sand, 4), need(I.coal, 1)),
   r('kiln', B.brick, 4, need(B.dirt, 4), need(I.coal, 1)),
   r('kiln', B.stone, 4, need(B.cobble, 4), need(I.coal, 1)),
+  // Nether and End progression
+  r('bench', I.firestarter, 1, need(I.iron, 1), need(I.coal, 2)),
+  r('hand', I.blaze_powder, 2, need(I.blaze_rod, 1)),
+  r('bench', I.eye_ender, 1, need(I.ender_pearl, 1), need(I.blaze_powder, 1)),
+  r('kiln', I.gold, 2, need(I.gold_raw, 2), need(I.coal, 1)),
+  r('bench', B.glowstone, 1, need(I.blaze_powder, 2), need(B.glass, 1), need(B.torch, 1)),
+  r('bench', B.stone_brick, 4, need(B.stone, 4)),
 ]
 /** what each station can make: the bench also covers everything your hands can do */
 export const recipesAt = (s: Station) => RECIPES.filter((q) => q.at === s || (s === 'bench' && q.at === 'hand'))

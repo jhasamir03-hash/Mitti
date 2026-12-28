@@ -12,8 +12,56 @@ export interface GenChunk {
 export const Bi = {
   ocean: 0, frozen: 1, beach: 2, plains: 3, meadow: 4, forest: 5, birch: 6, dark: 7, jungle: 8, desert: 9,
   savanna: 10, badlands: 11, taiga: 12, snow: 13, snowtaiga: 14, spikes: 15, mountain: 16, peak: 17,
-  swamp: 18, pink: 19, shroom: 20,
+  swamp: 18, pink: 19, shroom: 20, nether: 21, end: 22,
 } as const
+
+/** Floor level of the stronghold portal room. */
+export const STRONGHOLD_Y = 24
+/** Where a nether sea of lava starts. */
+export const NETHER_LAVA_Y = 30
+/** Feet position on the obsidian arrival platform in the End. */
+export const END_ARRIVAL: [number, number, number] = [12.5, 48, 0.5]
+export const END_PLATFORM_Y = 47
+
+/** The 12 frame positions around the 3×3 End portal opening, in a stable order. */
+export const FRAME_OFFSETS: [number, number][] = (() => {
+  const out: [number, number][] = []
+  for (let dz = -2; dz <= 2; dz++)
+    for (let dx = -2; dx <= 2; dx++) {
+      if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) continue
+      if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue
+      out.push([dx, dz])
+    }
+  return out
+})()
+
+export interface StrongholdSite {
+  index: number
+  x: number
+  z: number
+  /** staircase steps up from the portal room to the surface entrance */
+  steps: number
+  /** frame indices that already hold an Eye of Ender */
+  filled: number[]
+}
+
+export interface EndPillar {
+  x: number
+  z: number
+  top: number
+}
+
+/** Deterministic End pillars: the end crystals float on top of these. */
+export function endPillars(seed: number): EndPillar[] {
+  const r = rng((seed ^ 0x3e9d1c) >>> 0)
+  const out: EndPillar[] = []
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + (r() - 0.5) * 0.55
+    const rad = 19 + r() * 6
+    out.push({ x: Math.round(Math.cos(a) * rad), z: Math.round(Math.sin(a) * rad), top: 51 + Math.floor(r() * 5) })
+  }
+  return out
+}
 
 interface Col {
   h: number
@@ -137,6 +185,7 @@ export class WorldGen {
         if (this.cave(wx, c.h, wz, c.h)) continue
         this.tree(blocks, x - MARGIN, c.h + 1, z - MARGIN, c.biome, hash2(wx, wz, 78), wx, wz)
       }
+    this.stampStronghold(blocks, cx, cz)
     return { blocks, biomes }
   }
 
@@ -224,7 +273,9 @@ export class WorldGen {
     vein(B.ore_coal, 14, 12, 92)
     vein(B.ore_copper, 11, 9, 64)
     vein(B.ore_iron, 10, 7, 48)
+    vein(B.ore_gold, 6, 7, 38)
     vein(B.ore_gem, 3, 5, 17)
+    vein(B.obsidian, 5, 5, 15)
     vein(B.gravel, 3, 18, 50)
   }
 
@@ -351,66 +402,245 @@ export class WorldGen {
   }
 
 
-  /** Distinct, deterministic terrain for the two alternate dimensions. */
-  private generateDimension(cx: number, cz: number): GenChunk {
+  // ---------- strongholds ----------
+  private sites: StrongholdSite[] | null = null
+
+  /** Three strongholds hidden underground at deterministic spots around the origin. */
+  strongholdSites(): StrongholdSite[] {
+    if (this.sites) return this.sites
+    const list: StrongholdSite[] = []
+    for (let i = 0; i < 3; i++) {
+      const r = rng((this.seed ^ 0x51a7e3) + i * 7919)
+      let site: StrongholdSite | null = null
+      for (let attempt = 0; attempt < 48 && !site; attempt++) {
+        const angle = (i / 3) * Math.PI * 2 + r() * 0.9 + attempt * 0.11
+        const radius = 250 + i * 140 + r() * 70
+        const x = Math.round(Math.cos(angle) * radius), z = Math.round(Math.sin(angle) * radius)
+        const col = this.column(x, z)
+        if (col.h <= SEA + 3 || col.h > 66) continue
+        // climb out where the staircase actually breaks the surface
+        let steps = col.h - STRONGHOLD_Y
+        for (let k = 0; k < 8; k++) {
+          const target = STRONGHOLD_Y + steps
+          const hExit = this.column(x, z + 6 + steps).h
+          if (Math.abs(hExit - target) <= 1) break
+          steps += hExit - target
+          if (steps < 12 || steps > 44) break
+        }
+        const exitH = this.column(x, z + 6 + steps).h
+        if (steps < 12 || steps > 44 || exitH <= SEA + 1 || Math.abs(exitH - (STRONGHOLD_Y + steps)) > 2) continue
+        const order = FRAME_OFFSETS.map((_, k) => k).sort((a, b) => hash2(i, a, this.seed ^ 0x77) - hash2(i, b, this.seed ^ 0x77))
+        site = { index: i, x, z, steps, filled: order.slice(0, 12 - (4 + i)) }
+      }
+      if (site) list.push(site)
+    }
+    return (this.sites = list)
+  }
+
+  private brickAt(wx: number, wy: number, wz: number, salt: number) {
+    return hash2(wx * 3 + wy, wz * 5 - wy, this.seed ^ salt) < 0.14 ? B.mossy_brick : B.stone_brick
+  }
+
+  private strongholdBlock(s: StrongholdSite, wx: number, wy: number, wz: number): number | undefined {
+    const dx = wx - s.x, dz = wz - s.z, y = STRONGHOLD_Y
+    // portal room 11 × 11 × 6
+    if (Math.abs(dx) <= 5 && Math.abs(dz) <= 5) {
+      if (wy < y - 1 || wy > y + 6) return undefined
+      if (wy === y - 1 || wy === y + 6) return this.brickAt(wx, wy, wz, 101)
+      if (Math.abs(dx) === 5 || Math.abs(dz) === 5) {
+        if (dz === 5 && Math.abs(dx) <= 1 && wy <= y + 2) return B.air
+        return this.brickAt(wx, wy, wz, 103)
+      }
+      if (wy === y) {
+        const adx = Math.abs(dx), adz = Math.abs(dz)
+        if (adx <= 2 && adz <= 2 && !(adx === 2 && adz === 2)) {
+          if (adx <= 1 && adz <= 1) return B.air
+          const fi = FRAME_OFFSETS.findIndex(([fx, fz]) => fx === dx && fz === dz)
+          return s.filled.includes(fi) ? B.end_frame_eye : B.end_frame
+        }
+        return B.air
+      }
+      if (wy === y + 5 && Math.abs(dx) === 4 && Math.abs(dz) === 4) return B.glowstone
+      return B.air
+    }
+    // staircase from the portal room doorway up to a porch at the surface
+    const exitZ = 6 + s.steps
+    if (Math.abs(dx) <= 2 && dz >= 6 && dz <= exitZ) {
+      const floor = y + (dz - 6)
+      if (wy === floor) return this.brickAt(wx, wy, wz, 104)
+      if (wy >= floor - 2 && wy < floor) return Math.abs(dx) === 2 ? this.brickAt(wx, wy, wz, 105) : B.stone_brick
+      if (wy > floor && wy <= floor + 4) return Math.abs(dx) === 2 ? this.brickAt(wx, wy, wz, 105) : B.air
+      if (wy === floor + 5 && dz < exitZ) return Math.abs(dx) <= 2 ? this.brickAt(wx, wy, wz, 106) : undefined
+      if (dz === exitZ && wy > floor + 4 && wy <= floor + 6 && Math.abs(dx) === 2) return this.brickAt(wx, wy, wz, 107)
+    }
+    // open the porch and the path in front of it so the entrance can be found from above
+    if (Math.abs(dx) <= 2 && dz > exitZ && dz <= exitZ + 2) {
+      const floor = y + s.steps
+      if (wy > floor && wy <= floor + 5) return B.air
+    }
+    return undefined
+  }
+
+  private stampStronghold(d: Uint8Array, cx: number, cz: number) {
+    const X0 = cx * CS, Z0 = cz * CS
+    for (const s of this.strongholdSites()) {
+      const zMax = s.z + 6 + s.steps + 3
+      if (X0 + CS <= s.x - 6 || X0 >= s.x + 7 || Z0 + CS <= s.z - 6 || Z0 >= zMax) continue
+      for (let lz = 0; lz < CS; lz++)
+        for (let lx = 0; lx < CS; lx++) {
+          const wx = X0 + lx, wz = Z0 + lz
+          if (Math.abs(wx - s.x) > 5) continue
+          if (wz < s.z - 5 || wz > zMax) continue
+          for (let wy = STRONGHOLD_Y - 1; wy <= STRONGHOLD_Y + s.steps + 7; wy++) {
+            const id = this.strongholdBlock(s, wx, wy, wz)
+            if (id !== undefined) d[idx(lx, wy, lz)] = id
+          }
+        }
+    }
+  }
+
+  // ---------- Nether ----------
+  private netherFloor(wx: number, wz: number) {
+    return 35 + this.n.fbm(wx / 42, wz / 42, 3) * 11 + this.n.fbm(wx / 16, wz / 16, 2) * 5
+  }
+  private netherCeil(wx: number, wz: number) {
+    return 80 + Math.floor(this.n.fbm(wx / 38 + 3.7, wz / 38 - 5.2, 2) * 9)
+  }
+
+  fortressAt(rx: number, rz: number) {
+    if (hash2(rx, rz, this.seed ^ 0x0f0f) > 0.34) return null
+    const x = rx * 128 + 64 + Math.floor((hash2(rx, rz, this.seed ^ 0x1a1) - 0.5) * 32)
+    const z = rz * 128 + 64 + Math.floor((hash2(rx, rz, this.seed ^ 0x2b2) - 0.5) * 32)
+    const y = Math.max(35, Math.min(52, Math.round(this.netherFloor(x, z)) + 2))
+    return { x, z, y }
+  }
+
+  private stampFortress(d: Uint8Array, cx: number, cz: number) {
+    const X0 = cx * CS, Z0 = cz * CS
+    for (let rz = Math.floor((Z0 - 16) / 128); rz <= Math.floor((Z0 + CS + 16) / 128); rz++)
+      for (let rx = Math.floor((X0 - 16) / 128); rx <= Math.floor((X0 + CS + 16) / 128); rx++) {
+        const f = this.fortressAt(rx, rz)
+        if (!f) continue
+        if (X0 + CS <= f.x - 10 || X0 >= f.x + 11 || Z0 + CS <= f.z - 10 || Z0 >= f.z + 11) continue
+        for (let lz = 0; lz < CS; lz++)
+          for (let lx = 0; lx < CS; lx++) {
+            const dx = X0 + lx - f.x, dz = Z0 + lz - f.z
+            if (Math.abs(dx) > 9 || Math.abs(dz) > 9) continue
+            for (let dy = -2; dy <= 13; dy++) {
+              const y = f.y + dy
+              if (y < 2 || y >= WH) continue
+              const adx = Math.abs(dx), adz = Math.abs(dz)
+              let id: number | undefined
+              if (dy <= 0) {
+                if (adx <= 8 && adz <= 8) id = dy === -2 && hash2(dx + 40, dz + 40, this.seed ^ 0x33) < 0.2 ? B.mossy_brick : B.nether_brick
+              } else if (adx === 7 && adz === 7) {
+                id = dy <= 7 ? B.nether_brick : dy === 8 ? B.glowstone : B.air
+              } else if ((adx === 7 && adz === 0) || (adz === 7 && adx === 0)) {
+                id = dy <= 4 ? B.nether_brick : dy === 5 ? B.glowstone : B.air
+              } else if (adx === 8 || adz === 8) {
+                const gate = (adz === 8 && adx <= 1) || (adx === 8 && adz <= 1)
+                if (gate) id = dy === 4 ? B.nether_brick : B.air
+                else if (dy <= 3) id = B.nether_brick
+                else if (dy === 4) id = (adx === 8) !== (adz === 8) && (adx + adz) % 2 === 0 ? undefined : B.nether_brick
+                else id = B.air
+              } else if (adx <= 1 && adz <= 1) {
+                id = dy <= 10 ? B.nether_brick : dy === 11 ? B.glowstone : B.air
+              } else id = B.air
+              if (id !== undefined) d[idx(lx, y, lz)] = id
+            }
+          }
+      }
+  }
+
+  private generateNether(cx: number, cz: number): GenChunk {
     const blocks = new Uint8Array(CS * CS * WH)
-    const biomes = new Uint8Array(CS * CS)
-    const nether = this.dimension === 'nether'
-    const top = nether ? B.clay_red : B.sandstone
-    const accent = nether ? B.brick : B.ore_gem
-    for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
-      const wx = cx * CS + x, wz = cz * CS + z
-      const n = this.n.fbm(wx / (nether ? 34 : 52), wz / (nether ? 34 : 52), 3)
-      const ridge = this.n.fbm(wx / 15, wz / 15, 2)
-      const h = nether ? 34 + Math.floor(n * 12 + ridge * 5) : 42 + Math.floor(n * 8 + ridge * 4)
-      biomes[z * CS + x] = nether ? 21 : 22
-      for (let y = 0; y <= h; y++) {
-        let id = nether ? B.clay_orange : B.stone
-        if (y === 0 || y === 1) id = B.bedrock
-        else if (y >= h - 3) id = top
-        else if (nether && y < 25 && this.c.n3(wx / 19, y / 13, wz / 19) > 0.2) id = B.air
-        else if (!nether && y < 30 && this.c.n3(wx / 24, y / 18, wz / 24) > 0.38) id = B.air
-        if (id !== B.air && y > 4 && hash2(wx, y * 7 + wz, this.seed ^ (nether ? 411 : 977)) > (nether ? 0.997 : 0.994)) id = accent
-        blocks[idx(x, y, z)] = id
-      }
-      // Nether has a dim ember ceiling; the End is a broad, isolated island.
-      if (nether) for (let y = 76; y < WH; y++) blocks[idx(x, y, z)] = y > 108 ? B.bedrock : (y > 103 ? B.stone : B.air)
-      else if (Math.hypot(wx, wz) > 52 + this.n.n2(wx / 24, wz / 24) * 12) {
-        for (let y = 0; y < WH; y++) blocks[idx(x, y, z)] = B.air
-      }
-    }
-    // Ground height at a column, scanning down from the open air below the nether ceiling.
-    const surfaceAt = (x: number, z: number) => {
-      let y = 75
-      while (y > 2 && blocks[idx(x, y, z)] === B.air) y--
-      return y
-    }
-    // Small glowing landmarks: lamp cairns on the nether floor, a gem vein on the End island.
-    if (nether) {
-      for (let i = 0; i < 3; i++) {
-        const x = 1 + Math.floor(hash2(cx, cz, this.seed + i * 19) * (CS - 3))
-        const z = 1 + Math.floor(hash2(cz, cx, this.seed + i * 31) * (CS - 3))
-        const y = surfaceAt(x, z) + 1
-        if (y >= 76) continue
-        for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-          const nx = x + dx, nz = z + dz
-          const ny = surfaceAt(nx, nz) + 1
-          if (Math.abs(ny - y) <= 1 && blocks[idx(nx, ny, nz)] === B.air) blocks[idx(nx, ny, nz)] = B.lamp
+    const biomes = new Uint8Array(CS * CS).fill(Bi.nether)
+    const X0 = cx * CS, Z0 = cz * CS
+    for (let lz = 0; lz < CS; lz++)
+      for (let lx = 0; lx < CS; lx++) {
+        const wx = X0 + lx, wz = Z0 + lz
+        const h = Math.floor(this.netherFloor(wx, wz))
+        const ceil = this.netherCeil(wx, wz)
+        const soul = this.n.fbm(wx / 12 + 33, wz / 12 - 19, 2) > 0.16
+        const pillar = this.n.fbm(wx / 24 + 9.3, wz / 24 - 7.1, 2) > 0.2
+        const hang = hash2(wx, wz, this.seed ^ 0x777)
+        for (let y = 0; y < WH; y++) {
+          let id = B.air
+          if (y === 0 || (y === 1 && hash2(wx, wz, 11) < 0.55)) id = B.bedrock
+          else if (y <= h) {
+            id = soul && y >= h - 2 ? B.soul_sand : B.netherrack
+            if (y > 3 && y < h - 2 && Math.abs(this.c.n3(wx / 24, y / 14, wz / 24)) < 0.055) id = B.air
+          } else if (y < ceil) {
+            if (y <= NETHER_LAVA_Y) id = pillar ? B.netherrack : B.lava
+            else if (pillar) id = B.netherrack
+          } else {
+            id = y >= 104 ? B.bedrock : B.netherrack
+            if (hang < 0.04 && y <= ceil + 1 && y >= ceil - (1 + Math.floor((hang / 0.04) * 2.9))) id = B.glowstone
+          }
+          blocks[idx(lx, y, lz)] = id
         }
       }
-    } else if (cx === 0 && cz === 0) {
-      const x = 8, z = 8, surface = surfaceAt(x, z)
-      for (let y = Math.max(6, surface - 4); y <= surface; y++) blocks[idx(x, y, z)] = B.ore_gem
-    }
+    this.stampFortress(blocks, cx, cz)
     return { blocks, biomes }
+  }
+
+  // ---------- End ----------
+  endHeight(wx: number, wz: number) {
+    const d = Math.hypot(wx, wz)
+    const n = this.n.fbm(wx / 46, wz / 46, 3) * 5 + this.n.fbm(wx / 16, wz / 16, 2) * 2.4
+    return Math.floor(43 + n - smooth(40, 58, d) * 5)
+  }
+
+  private generateEnd(cx: number, cz: number): GenChunk {
+    const blocks = new Uint8Array(CS * CS * WH)
+    const biomes = new Uint8Array(CS * CS).fill(Bi.end)
+    const X0 = cx * CS, Z0 = cz * CS
+    const pillars = endPillars(this.seed)
+    for (let lz = 0; lz < CS; lz++)
+      for (let lx = 0; lx < CS; lx++) {
+        const wx = X0 + lx, wz = Z0 + lz
+        const d = Math.hypot(wx, wz)
+        const edge = 58 + this.n.fbm(wx / 60 + 31.3, wz / 60 - 11.7, 2) * 16
+        if (d <= edge) {
+          const top = this.endHeight(wx, wz)
+          const under = Math.max(3, Math.floor(top - 4 - (1 - smooth(0, edge, d)) * 24))
+          for (let y = under; y <= top; y++) blocks[idx(lx, y, lz)] = B.end_stone
+          if (hash2(wx, wz, this.seed ^ 0x5e) > 0.992 && top - 3 > under) blocks[idx(lx, top - 3, lz)] = B.ore_gem
+        }
+        for (const p of pillars) {
+          const dx = wx - p.x, dz = wz - p.z
+          const dd = dx * dx + dz * dz
+          if (dd > 5.2 || (Math.abs(dx) === 2 && Math.abs(dz) === 2)) continue
+          const cap = dd <= 2.6 ? p.top : p.top - 1
+          for (let y = 34; y <= cap; y++) blocks[idx(lx, y, lz)] = B.obsidian
+        }
+        // obsidian arrival platform
+        if (wx >= 10 && wx <= 14 && wz >= -2 && wz <= 2) {
+          blocks[idx(lx, END_PLATFORM_Y, lz)] = B.obsidian
+          if (Math.abs(wx - 12) <= 1 && Math.abs(wz) <= 1)
+            for (let y = 34; y <= END_PLATFORM_Y - 1; y++) if (!blocks[idx(lx, y, lz)]) blocks[idx(lx, y, lz)] = B.end_stone
+          for (let y = END_PLATFORM_Y + 1; y <= END_PLATFORM_Y + 6; y++) blocks[idx(lx, y, lz)] = B.air
+        }
+      }
+    return { blocks, biomes }
+  }
+
+  private generateDimension(cx: number, cz: number): GenChunk {
+    return this.dimension === 'nether' ? this.generateNether(cx, cz) : this.generateEnd(cx, cz)
   }
 
   /** nearest friendly, dry land to the origin */
   findSpawn() {
-    if (this.dimension !== 'overworld') {
-      const nether = this.dimension === 'nether'
-      const h = (nether ? 34 : 42) + Math.floor(this.n.fbm(0, 0, 3) * (nether ? 12 : 8))
-      return [0, h + 2, 0] as [number, number, number]
+    if (this.dimension === 'end') return [...END_ARRIVAL] as [number, number, number]
+    if (this.dimension === 'nether') {
+      const c = this.generate(0, 0)
+      for (const [lx, lz] of [[8, 8], [4, 4], [12, 4], [4, 12], [12, 12], [2, 8], [14, 8], [8, 2], [8, 14]])
+        for (let y = 70; y > NETHER_LAVA_Y; y--) {
+          const id = c.blocks[idx(lx, y, lz)]
+          if (id !== B.air && id !== B.lava && c.blocks[idx(lx, y + 1, lz)] === B.air && c.blocks[idx(lx, y + 2, lz)] === B.air)
+            return [lx + 0.5, y + 1, lz + 0.5] as [number, number, number]
+        }
+      return [0.5, 44, 0.5] as [number, number, number]
     }
     const ok = new Set<number>([Bi.plains, Bi.meadow, Bi.forest, Bi.birch, Bi.pink])
     let any: [number, number, number] | null = null

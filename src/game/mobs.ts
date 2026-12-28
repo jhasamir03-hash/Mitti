@@ -9,6 +9,10 @@ interface Spec {
   hw: number
   h: number
   hostile?: boolean
+  /** neutral creatures fight back only when provoked (piglins) */
+  neutral?: boolean
+  /** hovers instead of walking (blazes) */
+  flyer?: boolean
   damage?: number
   drops: [number, number, number][] // id, min, max
   voice: number
@@ -26,6 +30,8 @@ export const SPECS: Record<string, Spec> = {
   rakh: { hp: 18, speed: 2.5, hw: 0.35, h: 1.9, hostile: true, damage: 3, drops: [[I.ash, 1, 3], [I.coal, 0, 1]], voice: 90, count: 2 },
   kantak: { hp: 12, speed: 3.7, hw: 0.4, h: 0.95, hostile: true, damage: 2, drops: [[I.thorn, 1, 2], [I.stick, 0, 2]], voice: 300, count: 2 },
   matka: { hp: 14, speed: 2.0, hw: 0.42, h: 1.25, hostile: true, damage: 3, drops: [[B.brick, 1, 3], [I.copper, 0, 1]], voice: 520, count: 1 },
+  blaze: { hp: 20, speed: 3.2, hw: 0.42, h: 1.7, hostile: true, flyer: true, damage: 4, drops: [[I.blaze_rod, 1, 2]], voice: 240, count: 1 },
+  piglin: { hp: 18, speed: 2.5, hw: 0.4, h: 1.85, neutral: true, damage: 4, drops: [[I.gold, 0, 1], [B.nether_brick, 0, 1]], voice: 175, count: 3 },
 }
 
 export interface Mob {
@@ -48,11 +54,16 @@ export interface Mob {
   dying: number
   ground: boolean
   roll: number
+  /** time left before a piglin hands over its barter reward */
+  barter: number
+  /** orbit seed for flying creatures */
+  orbit: number
 }
 interface Pellet {
   m: THREE.Mesh
   v: THREE.Vector3
   life: number
+  dmg: number
 }
 export interface PlayerRef {
   p: THREE.Vector3
@@ -63,6 +74,7 @@ interface Hooks {
   hitPlayer(dmg: number, from: THREE.Vector3): void
   drop(id: number, n: number, p: THREE.Vector3): void
   voice(pitch: number): void
+  cast(): void
 }
 
 export class Mobs {
@@ -71,8 +83,10 @@ export class Mobs {
   private pellets: Pellet[] = []
   private pelletGeo = new THREE.SphereGeometry(0.13, 10, 8)
   private pelletMat = new THREE.MeshLambertMaterial({ color: '#b4532a' })
+  private fireGeo = new THREE.SphereGeometry(0.24, 10, 8)
+  private fireMat = new THREE.MeshBasicMaterial({ color: '#ffb347' })
   private timer = 0
-  constructor(private world: World, private hooks: Hooks) {}
+  constructor(private world: World, private hooks: Hooks, private dimension: 'overworld' | 'nether' | 'end' = 'overworld') {}
 
   spawn(kind: string, x: number, y: number, z: number) {
     const s = SPECS[kind], rig = makeRig(kind)
@@ -80,7 +94,8 @@ export class Mobs {
     const yaw = Math.random() * 6.28
     this.list.push({
       kind, s, rig, p: new THREE.Vector3(x, y, z), v: new THREE.Vector3(), yaw, goal: yaw, hp: s.hp, walk: false,
-      timer: Math.random() * 3, anger: 0, flee: 0, hurt: 0, cool: 1, phase: Math.random() * 6, shorn: 0, dying: 0, ground: false, roll: 0,
+      timer: Math.random() * 3, anger: 0, flee: 0, hurt: 0, cool: 1 + Math.random(), phase: Math.random() * 6, shorn: 0, dying: 0, ground: false, roll: 0,
+      barter: 0, orbit: Math.random() * 6.28,
     })
     this.group.add(rig.root)
   }
@@ -118,7 +133,52 @@ export class Mobs {
     this.list.splice(i, 1)
   }
 
+  private trySpawnNether(pl: THREE.Vector3) {
+    const w = this.world
+    let piglins = 0, blazes = 0
+    for (const m of this.list) {
+      if (m.kind === 'piglin') piglins++
+      else if (m.kind === 'blaze') blazes++
+    }
+    const place = (min: number, max: number) => {
+      const a = Math.random() * 6.28, r = min + Math.random() * (max - min)
+      return [Math.floor(pl.x + Math.cos(a) * r), Math.floor(pl.z + Math.sin(a) * r)]
+    }
+    const floorAt = (x: number, z: number): number | null => {
+      if (!w.has(x, z)) return null
+      let y = 68
+      while (y > 32 && w.get(x, y, z) === B.air) y--
+      const id = w.get(x, y, z)
+      if (id === B.lava || !w.solid(x, y, z) || y > 64) return null
+      if (w.get(x, y + 1, z) !== B.air || w.get(x, y + 2, z) !== B.air) return null
+      return y + 1
+    }
+    if (piglins < 8 && Math.random() < 0.55) {
+      const [x, z] = place(14, 38)
+      const y = floorAt(x, z)
+      if (y !== null) {
+        const n = 1 + Math.floor(Math.random() * 3)
+        for (let i = 0; i < n; i++) {
+          const xx = x + Math.floor(Math.random() * 3) - 1, zz = z + Math.floor(Math.random() * 3) - 1
+          const yy = floorAt(xx, zz)
+          if (yy !== null) this.spawn('piglin', xx + 0.5, yy, zz + 0.5)
+        }
+      }
+    }
+    if (blazes < 4 && Math.random() < 0.3) {
+      const [x, z] = place(18, 42)
+      const y = floorAt(x, z)
+      if (y !== null && y + 5 < 70) {
+        let clear = true
+        for (let dy = 2; dy <= 5 && clear; dy++) if (w.solid(x, y + dy, z)) clear = false
+        if (clear) this.spawn('blaze', x + 0.5, y + 2.2 + Math.random() * 1.6, z + 0.5)
+      }
+    }
+  }
+
   private trySpawn(pl: THREE.Vector3, day: number) {
+    if (this.dimension === 'end') return
+    if (this.dimension === 'nether') return this.trySpawnNether(pl)
     const w = this.world
     let calm = 0, wild = 0
     for (const m of this.list) {
@@ -206,6 +266,10 @@ export class Mobs {
     this.hooks.voice(m.s.voice)
     if (m.s.damage) m.anger = 14
     else m.flee = 5
+    if (m.kind === 'piglin') {
+      m.barter = 0
+      for (const o of this.list) if (o !== m && o.kind === 'piglin' && o.p.distanceTo(m.p) < 12) o.anger = 16
+    }
     if (m.hp <= 0) {
       m.dying = 0.01
       for (const [id, a, b] of m.s.drops) {
@@ -214,6 +278,37 @@ export class Mobs {
         if (n) this.hooks.drop(id, n, m.p)
       }
     }
+  }
+  /** offer a gold ingot to a piglin; it admires the gold, then tosses something back */
+  barter(m: Mob) {
+    if (m.kind !== 'piglin' || m.barter > 0 || m.dying) return false
+    m.barter = 1.5
+    m.anger = 0
+    this.hooks.voice(185)
+    return true
+  }
+  private toss(m: Mob) {
+    const r = Math.random()
+    let id: number = I.coal
+    let n = 2 + Math.floor(Math.random() * 3)
+    if (r < 0.35) {
+      id = I.ender_pearl
+      n = 1
+    } else if (r < 0.5) {
+      id = I.blaze_powder
+      n = 1 + Math.floor(Math.random() * 2)
+    } else if (r < 0.65) {
+      id = B.obsidian
+      n = 2 + Math.floor(Math.random() * 2)
+    } else if (r < 0.77) {
+      id = B.glowstone
+      n = 2 + Math.floor(Math.random() * 3)
+    } else if (r < 0.9) {
+      id = B.nether_brick
+      n = 3 + Math.floor(Math.random() * 4)
+    }
+    this.hooks.drop(id, n, m.p.clone().add(new THREE.Vector3(0, 1.3, 0)))
+    this.hooks.voice(215)
   }
   /** tap a sheep with an empty hand for wool; it grows back */
   shear(m: Mob) {
@@ -245,8 +340,8 @@ export class Mobs {
         if (m.dying > 0.8) this.remove(i)
         continue
       }
-      // creatures of the night crumble in open sunlight
-      if (m.s.hostile && day > 0.7 && m.p.y >= w.top(Math.floor(m.p.x), Math.floor(m.p.z)) - 0.5) {
+      // creatures of the night crumble in open sunlight (overworld only)
+      if (this.dimension === 'overworld' && m.s.hostile && day > 0.7 && m.p.y >= w.top(Math.floor(m.p.x), Math.floor(m.p.z)) - 0.5) {
         m.hp -= dt * 3
         m.hurt = Math.max(m.hurt, 0.1)
         if (m.hp <= 0) m.dying = 0.01
@@ -257,18 +352,25 @@ export class Mobs {
       m.anger = Math.max(0, m.anger - dt)
       m.flee = Math.max(0, m.flee - dt)
       if (m.shorn > 0) m.shorn -= dt
-      if (m.rig.extra) m.rig.extra.visible = m.shorn <= 0
+      if (m.rig.extra) m.rig.extra.visible = m.kind === 'piglin' ? m.barter > 0 : m.shorn <= 0
+      if (m.barter > 0) {
+        m.barter -= dt
+        m.walk = false
+        m.goal = Math.atan2(-dx, -dz)
+        if (m.barter <= 0) this.toss(m)
+      }
 
       const dy = pl.p.y - m.p.y
-      const chase = !!(pl.alive && (m.anger > 0 || (m.s.hostile && dist < (pl.crouch ? 9 : 18) && Math.abs(dy) < 9)))
+      const chase = !!(pl.alive && m.barter <= 0 && (m.anger > 0 || (m.s.hostile && dist < (pl.crouch ? 9 : 18) && Math.abs(dy) < (m.kind === 'blaze' ? 16 : 9))))
       let speed = m.s.speed
       if (chase) {
         m.goal = Math.atan2(-dx, -dz)
-        const ranged = m.kind === 'matka'
+        const ranged = m.kind === 'matka' || m.kind === 'blaze'
         m.walk = dist > (ranged ? 7 : m.s.hw + 0.75)
-        if (ranged && dist < 14 && m.cool <= 0) {
-          m.cool = 2.3
-          this.lob(m, pl.p)
+        if (ranged && dist < (m.kind === 'blaze' ? 20 : 14) && m.cool <= 0) {
+          m.cool = m.kind === 'blaze' ? 2.2 : 2.3
+          if (m.kind === 'blaze') this.shoot(m, pl.p)
+          else this.lob(m, pl.p)
         } else if (!ranged && dist < m.s.hw + 1.05 && Math.abs(dy) < 1.6 && m.cool <= 0) {
           m.cool = 1.1
           this.hooks.hitPlayer(m.s.damage ?? 2, m.p)
@@ -278,7 +380,7 @@ export class Mobs {
         m.goal = Math.atan2(dx, dz) + Math.sin(m.phase * 0.4) * 0.5
         m.walk = true
         speed *= 2.3
-      } else if (m.timer <= 0) {
+      } else if (m.barter <= 0 && m.timer <= 0) {
         m.timer = 2 + Math.random() * 5
         m.walk = Math.random() < 0.55
         m.goal = Math.random() * 6.28
@@ -287,6 +389,11 @@ export class Mobs {
       let turn = ((m.goal - m.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI
       turn = Math.max(-dt * 5, Math.min(dt * 5, turn))
       m.yaw += turn
+      if (m.s.flyer) {
+        this.flyerStep(m, dt, pl.p, chase && m.barter <= 0)
+        this.animate(m, dt, chase, pl.p, day)
+        continue
+      }
       const fx = -Math.sin(m.yaw), fz = -Math.cos(m.yaw)
       const wet = w.get(Math.floor(m.p.x), Math.floor(m.p.y + 0.3), Math.floor(m.p.z)) === B.water
       // calm animals stop at cliffs and water
@@ -342,12 +449,39 @@ export class Mobs {
         a.rotation.x = chase ? -0.18 : Math.sin(m.phase + i * Math.PI) * 0.06
       })
     } else if (m.kind === 'hen') R.arms.forEach((a, i) => (a.rotation.z = (i ? 1 : -1) * (m.ground ? 0.05 : Math.abs(Math.sin(m.phase * 3)))))
-    if (m.kind !== 'kantak') {
+    else if (m.kind === 'blaze') {
+      // the ring of rods spins around the ember core
+      R.body.rotation.y += dt * 2.4
+      R.body.position.y = 1.25 + Math.sin(m.phase * 0.55) * 0.09
+      R.arms.forEach((a, i) => {
+        a.rotation.z = (i ? 1 : -1) * (0.22 + Math.sin(m.phase * 1.5 + i) * 0.3)
+        a.rotation.x = Math.sin(m.phase * 1.2 + i * 2) * 0.2
+      })
+      R.head.rotation.x = chase ? -0.16 : Math.sin(m.phase * 0.7) * 0.08
+      R.head.position.y = 1.86 + Math.sin(m.phase * 0.55) * 0.05
+    } else if (m.kind === 'piglin') {
+      const admiring = m.barter > 0
+      R.arms.forEach((a, i) => {
+        const side = i ? -1 : 1
+        if (admiring) {
+          a.rotation.x = -1.25 + Math.sin(m.phase * 3 + i) * 0.12
+          a.rotation.z = side * 0.32
+        } else {
+          a.rotation.x = chase ? -0.9 + Math.sin(m.phase * 2 + i) * 0.32 : Math.sin(m.phase * 0.8 + i * Math.PI) * 0.18
+          a.rotation.z = side * 0.08
+        }
+      })
+      if (R.extra && admiring) {
+        R.extra.position.y = 1.14 + Math.sin(m.phase * 3) * 0.05
+        R.extra.rotation.y = m.phase * 1.4
+      }
+    }
+    if (m.kind !== 'kantak' && m.kind !== 'blaze') {
       const grazing = !m.walk && !chase && !m.s.hostile && Math.sin(m.phase * 0.12 + m.hp) > 0.55
       const tilt = grazing ? -0.55 : chase ? Math.max(-0.5, Math.min(0.5, (pl.y - m.p.y) * 0.1)) : Math.sin(m.phase * 0.3) * 0.06
       R.head.rotation.x += (tilt - R.head.rotation.x) * Math.min(1, dt * 4)
     }
-    const covered = m.p.y < this.world.top(Math.floor(m.p.x), Math.floor(m.p.z)) - 5
+    const covered = this.dimension === 'overworld' && m.p.y < this.world.top(Math.floor(m.p.x), Math.floor(m.p.z)) - 5
     const lum = covered ? 0.4 : 1
     if (m.hurt > 0) R.mat.color.setRGB(1.5, lum * 0.42, lum * 0.36)
     else R.mat.color.setScalar(lum)
@@ -355,22 +489,56 @@ export class Mobs {
     R.mat.emissive.setScalar(m.s.hostile ? 0.035 * (1 - day) + 0.01 : 0)
   }
 
+  /** a blaze keeps its distance and hovers around the player */
+  private flyerStep(m: Mob, dt: number, pl: THREE.Vector3, chase: boolean) {
+    const w = this.world
+    const spin = m.orbit > Math.PI ? -1 : 1
+    const ang = m.orbit + m.phase * 0.28 * spin
+    const tx = chase ? pl.x + Math.cos(ang) * 6.6 : m.p.x + Math.cos(m.orbit) * 2
+    const tz = chase ? pl.z + Math.sin(ang) * 6.6 : m.p.z + Math.sin(m.orbit) * 2
+    const ty = Math.max(33, (chase ? pl.y + 3.4 : m.p.y + 0.4) + Math.sin(m.phase * 0.7) * 0.6)
+    const dx = tx - m.p.x, dy = ty - m.p.y, dz = tz - m.p.z
+    const d = Math.hypot(dx, dy, dz) || 1
+    const sp = chase ? Math.min(m.s.speed, d * 1.4) : 0.65
+    const k = Math.min(1, dt * 2.4)
+    m.v.x += ((dx / d) * sp - m.v.x) * k
+    m.v.y += ((dy / d) * sp - m.v.y) * k
+    m.v.z += ((dz / d) * sp - m.v.z) * k
+    const nx = m.p.x + m.v.x * dt, ny = m.p.y + m.v.y * dt, nz = m.p.z + m.v.z * dt
+    const blocked = w.solid(Math.floor(nx), Math.floor(ny), Math.floor(nz)) || w.solid(Math.floor(nx), Math.floor(ny + 0.9), Math.floor(nz))
+    if (!blocked && ny < 71) m.p.set(nx, ny, nz)
+    else {
+      m.p.y = Math.min(69, m.p.y + dt * 2.4)
+      m.v.set(0, 0, 0)
+    }
+    m.ground = false
+  }
+  private shoot(m: Mob, to: THREE.Vector3) {
+    const mesh = new THREE.Mesh(this.fireGeo, this.fireMat)
+    mesh.position.copy(m.p).y += 1.3
+    const d = new THREE.Vector3().subVectors(to, mesh.position)
+    d.y += 0.9
+    const flat = Math.hypot(d.x, d.z) || 1, t = Math.max(0.25, flat / 13)
+    this.pellets.push({ m: mesh, v: new THREE.Vector3(d.x / t, d.y / t + 1.6 * t, d.z / t), life: 5, dmg: m.s.damage ?? 4 })
+    this.group.add(mesh)
+    this.hooks.cast()
+  }
   private lob(m: Mob, to: THREE.Vector3) {
     const mesh = new THREE.Mesh(this.pelletGeo, this.pelletMat)
     mesh.position.copy(m.p).y += 1.2
     const d = new THREE.Vector3().subVectors(to, mesh.position)
     const flat = Math.hypot(d.x, d.z), t = Math.max(0.35, flat / 11)
-    this.pellets.push({ m: mesh, v: new THREE.Vector3(d.x / t, (d.y + 1.1) / t + 7 * t, d.z / t), life: 4 })
+    this.pellets.push({ m: mesh, v: new THREE.Vector3(d.x / t, (d.y + 1.1) / t + 7 * t, d.z / t), life: 4, dmg: m.s.damage ?? 3 })
     this.group.add(mesh)
   }
   private fly(dt: number, pl: PlayerRef) {
     for (let i = this.pellets.length - 1; i >= 0; i--) {
       const q = this.pellets[i], p = q.m.position
-      q.v.y -= 14 * dt
+      q.v.y -= (q.m.material === this.fireMat ? 2 : 14) * dt
       p.addScaledVector(q.v, dt)
       q.life -= dt
-      const hit = pl.alive && Math.hypot(p.x - pl.p.x, p.z - pl.p.z) < 0.5 && p.y > pl.p.y && p.y < pl.p.y + 1.8
-      if (hit) this.hooks.hitPlayer(3, p)
+      const hit = pl.alive && Math.hypot(p.x - pl.p.x, p.z - pl.p.z) < (q.m.material === this.fireMat ? 0.65 : 0.5) && p.y > pl.p.y && p.y < pl.p.y + 1.8
+      if (hit) this.hooks.hitPlayer(q.dmg, p)
       if (hit || q.life <= 0 || this.world.solid(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z))) {
         this.group.remove(q.m)
         this.pellets.splice(i, 1)
@@ -391,5 +559,7 @@ export class Mobs {
     this.pellets.length = 0
     this.pelletGeo.dispose()
     this.pelletMat.dispose()
+    this.fireGeo.dispose()
+    this.fireMat.dispose()
   }
 }

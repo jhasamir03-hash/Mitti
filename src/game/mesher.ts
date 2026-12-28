@@ -1,4 +1,4 @@
-import { ATLAS_COLS, ATLAS_ROWS, B, BIOMES, BLOCKS, CS, WH } from './blocks'
+import { ATLAS_COLS, ATLAS_ROWS, BIOMES, BLOCKS, CS, WH } from './blocks'
 import { hash2 } from './noise'
 import type { GenChunk } from './worldgen'
 
@@ -58,7 +58,7 @@ const OPAQUE = Uint8Array.from(BLOCKS, (b) => (b.opaque ? 1 : 0))
 const LIGHT = Uint8Array.from(BLOCKS, (b) => b.light)
 const isLeaf = Uint8Array.from(BLOCKS, (b) => (b.name.endsWith('Patte') ? 1 : 0))
 /** light lost entering a cell (16 = blocked) */
-const COST = Uint8Array.from(BLOCKS, (b) => (b.opaque ? 16 : isLeaf[b.id] || b.id === B.water ? 2 : 1))
+const COST = Uint8Array.from(BLOCKS, (b) => (b.opaque ? 16 : isLeaf[b.id] || b.shape === 'water' || b.shape === 'lava' ? 2 : 1))
 
 const lin = (v: number) => Math.round(Math.pow(v / 255, 2.2) * 255)
 const EPS = 0.5 / 64
@@ -192,8 +192,8 @@ export function buildMesh(cx: number, cz: number, near: GenChunk[]): ChunkMesh {
         if (!id) continue
         const bl = BLOCKS[id]
 
-        if (bl.shape === 'cube' || bl.shape === 'water') {
-          const isWater = bl.shape === 'water'
+        if (bl.shape === 'cube' || bl.shape === 'water' || bl.shape === 'lava') {
+          const isWater = bl.shape !== 'cube'
           const surf = isWater && (y + 1 >= top || region[i + R2] !== id)
           for (let f = 0; f < 6; f++) {
             const F = FACES[f], n = F.n
