@@ -1,9 +1,9 @@
 {
   "id": "/",
-  "name": "Mitti: mitti ki duniya",
+  "name": "Mitti: A World of Clay",
   "short_name": "Mitti",
-  "description": "Browser mein khelo: clay se bani khuli block duniya. Todo, banao, jaanwaron se milo aur raat se bacho.",
-  "lang": "hi-Latn",
+  "description": "Play in your browser: an open block world shaped from clay. Break, build, meet creatures and survive the night.",
+  "lang": "en",
   "dir": "ltr",
   "start_url": "/",
   "scope": "/",

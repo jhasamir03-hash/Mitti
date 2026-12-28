@@ -1,9 +1,14 @@
 import * as THREE from 'three'
-import { ATLAS_COLS, ATLAS_ROWS, B, BIOMES, BLOCKS, I, ITEMS, LEAVES, LOGS, SEA, TIER_SPEED, TIER_USES, TILES, toolId } from './blocks'
-import { HOTBAR, Inventory, type Slot } from './inventory'
+import { ATLAS_COLS, ATLAS_ROWS, B, BIOMES, BLOCKS, I, ITEMS, LEAVES, LOGS, SEA, TIER_SPEED, TIER_USES, TILES } from './blocks'
+import { EndFight, type EndTarget } from './dragon'
+import { ARMOR_SLOTS, HOTBAR, Inventory, type Slot } from './inventory'
 import { makeMaterials, shared } from './materials'
 import { Mobs, type Mob } from './mobs'
 import { heldTilt, ItemModels, makeRig } from './models'
+import {
+  activateEndPortal, breakPortalNear, clearProgress, compassWord, endArrival, endPortalCenter, endReturnArrival, loadFlags, loadLinks,
+  nearestStronghold, planNetherTravel, portalAt, saveFlags, saveLinks, tryIgnitePortal, type PortalLink, type ProgressFlags,
+} from './portals'
 import type { Recipe, Station } from './recipes'
 import { DAY, Sky } from './sky'
 import { Sound } from './sound'
@@ -12,6 +17,21 @@ import { World, type Hit } from './world'
 
 export type Phase = 'loading' | 'menu' | 'playing' | 'dead' | 'error'
 export type CamMode = 0 | 1 | 2
+export type Dimension = 'overworld' | 'nether' | 'end'
+const DIMENSION_NAMES: Record<Dimension, string> = { overworld: 'Overworld', nether: 'The Nether', end: 'The End' }
+const DIMENSION_ARRIVED: Record<Dimension, string> = { overworld: 'Back in the Overworld', nether: 'The Nether', end: 'The End' }
+/** one-time guidance toasts when a key item is first picked up */
+const PICKUP_HINTS: Record<number, string> = {
+  [B.obsidian]: 'You found Obsidian! Build a 4×5 frame with a 2×3 opening in the middle.',
+  [I.firestarter]: 'Fire Starter: right-click inside the obsidian frame to light a Nether portal.',
+  [I.gold_raw]: 'Raw Gold: smelt it in a Kiln, then show a Piglin in the Nether.',
+  [I.gold]: 'Gold Ingot: right-click a Piglin in the Nether to barter.',
+  [I.blaze_rod]: 'Blaze Rod: craft Blaze Powder by hand.',
+  [I.blaze_powder]: 'Blaze Powder: combine with an Ender Pearl at a Crafting Table to make an Eye of Ender.',
+  [I.ender_pearl]: 'Ender Pearl: craft an Eye of Ender with Blaze Powder at a Crafting Table.',
+  [I.eye_ender]: 'Eye of Ender: right-click to locate a Stronghold, or set it into an End Portal Frame.',
+  [B.ancient_debris]: 'Ancient Debris: smelt it in a Kiln to make Netherite Scrap.',
+}
 export interface Settings {
   view: number
   shadows: boolean
@@ -25,6 +45,8 @@ export interface Snapshot {
   food: number
   air: number
   slots: (Slot | null)[]
+  armor: (Slot | null)[]
+  defense: number
   sel: number
   cam: CamMode
   crouch: boolean
@@ -32,6 +54,12 @@ export interface Snapshot {
   night: boolean
   day: number
   biome: string
+  dimension: Dimension
+  /** 0..1 while standing in a nether portal */
+  portal: number
+  /** set while a new dimension is streaming in */
+  travel: { name: string; progress: number } | null
+  boss: { name: string; hp: number; max: number } | null
   panel: Station | null
   toast: string
   hurt: number
@@ -42,7 +70,7 @@ export interface Snapshot {
 }
 interface Save {
   v: 1
-  dimension?: 'overworld' | 'nether' | 'end'
+  dimension?: Dimension
   seed: number
   edits: [string, number[]][]
   p: [number, number, number]
@@ -53,6 +81,7 @@ interface Save {
   food: number
   time: number
   slots: (Slot | null)[]
+  armor?: (Slot | null)[]
 }
 interface Drop {
   m: THREE.Mesh
@@ -67,7 +96,6 @@ const FRAGILE = new Set(BLOCKS.filter((b) => b.shape === 'cross' || b.shape === 
 const GRAVITY = 26
 const HW = 0.3
 
-type Dimension = 'overworld' | 'nether' | 'end'
 const DIMENSIONS: Dimension[] = ['overworld', 'nether', 'end']
 
 function read<T>(k: string): T | null {
@@ -108,13 +136,18 @@ function readSave(dimension: Dimension): Save | null {
     !Array.isArray(v.slots) || !Array.isArray(v.edits)
   ) return null
 
-  const slots = v.slots.slice(0, 40).map((slot) => {
+  const parseSlot = (slot: unknown, armorOnly = false): Slot | null => {
     if (!slot || typeof slot !== 'object') return null
     const q = slot as Record<string, unknown>
     if (!Number.isInteger(q.id) || !ITEMS.has(q.id as number) || !Number.isInteger(q.n) || (q.n as number) < 1 || (q.n as number) > ITEMS.get(q.id as number)!.stack) return null
+    if (armorOnly && !ITEMS.get(q.id as number)!.armor) return null
     return { id: q.id as number, n: q.n as number, ...(typeof q.dur === 'number' && Number.isFinite(q.dur) ? { dur: Math.max(0, q.dur) } : {}) }
-  })
+  }
+  const slots = v.slots.slice(0, 40).map((slot) => parseSlot(slot))
   while (slots.length < 40) slots.push(null)
+  // Saves from before armor existed simply have no armor field; they load with empty armor slots.
+  const armor = (Array.isArray(v.armor) ? v.armor.slice(0, ARMOR_SLOTS) : []).map((slot) => parseSlot(slot, true))
+  while (armor.length < ARMOR_SLOTS) armor.push(null)
 
   const edits: [string, number[]][] = []
   for (const entry of v.edits) {
@@ -130,7 +163,7 @@ function readSave(dimension: Dimension): Save | null {
   return {
     v: 1, dimension, seed: v.seed, p: v.p as [number, number, number], spawn: v.spawn as [number, number, number],
     yaw: v.yaw as number, pitch: v.pitch as number, hp: v.hp as number, food: v.food as number,
-    time: Math.max(0, v.time as number), slots, edits,
+    time: Math.max(0, v.time as number), slots, armor, edits,
   }
 }
 
@@ -145,8 +178,21 @@ export class Engine {
   private cam = new THREE.PerspectiveCamera(72, 1, 0.05, 1200)
   private fog = new THREE.Fog('#b9d9ea', 40, 90)
   private sky: Sky
+  private mats: ReturnType<typeof makeMaterials>
   private world: World
   private mobs: Mobs
+  private dimension: Dimension
+  private endFight: EndFight
+  private links: PortalLink[] = []
+  private flags: ProgressFlags = {}
+  private portalCharge = 0
+  private portalShown = -1
+  private portalCool = 0
+  private portalHum = false
+  private traveling = false
+  private lavaT = 0
+  private bossKey = ''
+  private eyeFx: { m: THREE.Mesh; v: THREE.Vector3; life: number }[] = []
   private items: ItemModels
   private sound = new Sound()
   private atlasData: Uint8Array
@@ -216,10 +262,14 @@ export class Engine {
     const touch = matchMedia('(pointer: coarse)').matches
     const dimension = readDimension()
     const save = readSave(dimension)
+    this.dimension = dimension
+    this.flags = loadFlags()
+    this.links = loadLinks()
     const settings: Settings = { view: touch ? 5 : 8, shadows: true, sound: true, look: 1, ...readSettings() }
     this.state = {
-      phase: 'loading', progress: 0, hp: 20, food: 20, air: 10, slots: this.inv.slots, sel: 0, cam: 0, crouch: false,
-      clock: '07:00', night: false, day: 1, biome: '', panel: null, toast: '', hurt: 0, touch, locked: false, saved: !!save, settings,
+      phase: 'loading', progress: 0, hp: 20, food: 20, air: 10, slots: this.inv.slots, armor: this.inv.armor, defense: 0, sel: 0, cam: 0, crouch: false,
+      clock: '07:00', night: false, day: 1, biome: '', dimension, portal: 0, travel: null, boss: null,
+      panel: null, toast: '', hurt: 0, touch, locked: false, saved: !!save, settings,
     }
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: !touch, powerPreference: 'high-performance' })
     this.gl.shadowMap.enabled = true
@@ -230,6 +280,7 @@ export class Engine {
     const atlas = makeAtlas()
     this.atlasData = atlas.image.data as Uint8Array
     const mats = makeMaterials(atlas)
+    this.mats = mats
     this.items = new ItemModels(mats.terrain)
     this.icons = this.items.icons()
 
@@ -255,8 +306,26 @@ export class Engine {
       hitPlayer: (d, from) => this.damage(d, from),
       drop: (id, n, p) => this.drop(id, n, p.x, p.y + 0.5, p.z),
       voice: (f) => this.sound.creature(f),
-    })
+      cast: () => this.sound.fireball(),
+    }, dimension)
     this.scene.add(this.mobs.group)
+    this.endFight = new EndFight(this.seed, {
+      hitPlayer: (d, from) => this.damage(d, from),
+      explode: (p) => {
+        this.spark(p, 26)
+        this.sound.explode()
+      },
+      voice: (kind) => {
+        if (kind === 'roar' || kind === 'death') this.sound.roar()
+        else if (kind === 'fire') this.sound.fireball()
+        else if (kind === 'crystal') this.sound.crystal()
+        else this.sound.dragonHurt()
+      },
+      drop: (id, n, x, y, z) => this.drop(id, n, x, y, z),
+      onDefeated: () => this.dragonDefeated(),
+    })
+    this.scene.add(this.endFight.group)
+    if (dimension === 'end') this.endFight.reset(this.world, !!this.flags.dragonDead)
 
     if (save) {
       this.p.set(...save.p)
@@ -269,12 +338,10 @@ export class Engine {
         const s = save.slots[i]
         this.inv.slots[i] = s && ITEMS.has(s.id) ? s : null
       }
-      Object.assign(this.state, { hp: Math.max(1, save.hp), food: save.food })
-    } else {
-      for (let k = 0; k < 4; k++) this.inv.add(toolId(0, [3, 0, 1, 2][k]), 1, TIER_USES[0])
-      this.inv.add(B.torch, 8)
-      this.inv.add(I.apple, 5)
+      for (let k = 0; k < this.inv.armor.length; k++) this.inv.armor[k] = save.armor?.[k] ?? null
+      Object.assign(this.state, { hp: Math.max(1, save.hp), food: save.food, defense: this.inv.defense() })
     }
+    // New worlds start with nothing: gather wood, craft tools, and work up from there.
 
     // player body, first-person arm
     this.rig.root.visible = false
@@ -315,6 +382,7 @@ export class Engine {
     this.bind()
     this.resize()
     this.raf = requestAnimationFrame(this.loop)
+    if (import.meta.env.DEV) (window as unknown as { __mitti?: Engine }).__mitti = this
   }
 
   // ---------- store ----------
@@ -328,7 +396,7 @@ export class Engine {
     for (const f of this.subs) f()
   }
   private syncInv() {
-    this.set({ slots: [...this.inv.slots] })
+    this.set({ slots: [...this.inv.slots], armor: [...this.inv.armor], defense: this.inv.defense() })
   }
   toast(t: string) {
     this.toastT = 2.6
@@ -347,23 +415,211 @@ export class Engine {
         .catch(() => {})
     } else this.lock()
   }
-  changeDimension(next: Dimension) {
-    const current = readDimension()
-    if (current === next) return
+  // ---------- dimension travel ----------
+  private mountWorld(dim: Dimension, rec: Save | null, arrival: [number, number, number], editsOverride?: [string, number[]][]) {
+    this.scene.remove(this.world.group)
+    this.world.dispose()
+    this.scene.remove(this.mobs.group)
+    this.mobs.dispose()
+    for (const d of this.drops) this.scene.remove(d.m)
+    this.drops = []
+    this.decay = []
+    this.dig = null
+    for (const e of this.eyeFx) this.scene.remove(e.m)
+    this.eyeFx = []
+    this.endFight.unload()
+    this.portalCharge = 0
+    this.portalShown = 0
+    this.portalHum = false
+    this.portalCool = 2.4
+    this.lavaT = 0
+    this.bossKey = ''
+
+    this.dimension = dim
+    try { localStorage.setItem(DIMENSION, JSON.stringify(dim)) } catch { /* the next reload falls back to the previous dimension */ }
+    const world = new World(this.mats, this.seed, editsOverride ?? rec?.edits ?? [], dim)
+    world.radius = this.state.settings.view
+    world.onError = () => this.set({ phase: 'error' })
+    world.onReady = () => { this.spawn = rec?.spawn ?? arrival }
+    this.world = world
+    this.scene.add(world.group)
+    this.mobs = new Mobs(world, {
+      hitPlayer: (d, from) => this.damage(d, from),
+      drop: (id, n, p) => this.drop(id, n, p.x, p.y + 0.5, p.z),
+      voice: (f) => this.sound.creature(f),
+      cast: () => this.sound.fireball(),
+    }, dim)
+    this.scene.add(this.mobs.group)
+    this.spawn = rec?.spawn ?? arrival
+    this.p.set(arrival[0], arrival[1], arrival[2])
+    this.v.set(0, 0, 0)
+    this.placed = false
+    this.peak = arrival[1]
+    this.traveling = true
+    this.set({ dimension: dim, travel: { name: DIMENSION_NAMES[dim], progress: 0 }, portal: 0, boss: null })
+    if (dim === 'end') this.endFight.reset(world, !!this.flags.dragonDead)
     this.save()
-    // The world being left behind is discarded; block unload handlers from saving it under the new dimension.
-    this.wiped = true
-    try { localStorage.setItem(DIMENSION, JSON.stringify(next)) } catch { /* dimension travel unavailable without storage */ }
-    location.reload()
+  }
+  /** Leave the current dimension through a portal; the destination streams in behind a loading veil. */
+  private travelTo(dim: Dimension, arrival: [number, number, number], opts: { edits?: [string, number[]][] } = {}) {
+    if (this.traveling || dim === this.dimension) return
+    this.save()
+    const rec = readSave(dim)
+    this.mountWorld(dim, rec, arrival, opts.edits)
+  }
+  private useNetherPortal() {
+    const fx = Math.floor(this.p.x), fz = Math.floor(this.p.z)
+    const fy1 = Math.floor(this.p.y + 0.1), fy2 = Math.floor(this.p.y + 1.2)
+    const cell = this.world.get(fx, fy1, fz) === B.nether_portal ? { x: fx, y: fy1, z: fz } : { x: fx, y: fy2, z: fz }
+    const anchor = portalAt(this.world, cell.x, cell.y, cell.z)
+    if (!anchor) return
+    const from = this.dimension === 'nether' ? 'nether' : 'overworld'
+    const destDim: Dimension = from === 'overworld' ? 'nether' : 'overworld'
+    const rec = readSave(destDim)
+    const plan = planNetherTravel({ seed: this.seed, from, portal: anchor, destEdits: rec?.edits ?? [], links: this.links })
+    this.links = plan.links
+    saveLinks(plan.links)
+    this.sound.portal()
+    this.travelTo(plan.to, plan.arrival, { edits: plan.edits })
+  }
+  private enterEnd(cellY: number) {
+    const c = endPortalCenter(this.world, Math.floor(this.p.x), cellY, Math.floor(this.p.z))
+    if (!c) return
+    this.flags.endLink = { x: c.x, y: c.y, z: c.z }
+    saveFlags(this.flags)
+    this.sound.endPortal()
+    this.travelTo('end', endArrival())
+  }
+  private exitEnd() {
+    this.sound.portal()
+    const link = this.flags.endLink
+    if (link) return this.travelTo('overworld', endReturnArrival(link))
+    // A save that reached the End without a recorded link still gets home at the overworld spawn.
+    const rec = readSave('overworld')
+    const s = rec?.spawn ?? this.spawn
+    this.travelTo('overworld', [s[0] + 0.5, s[1], s[2] + 0.5])
+  }
+  private portalTick(dt: number) {
+    this.portalCool = Math.max(0, this.portalCool - dt)
+    if (this.portalCool > 0) {
+      this.setPortal(0)
+      return
+    }
+    const fx = Math.floor(this.p.x), fz = Math.floor(this.p.z)
+    const fy1 = Math.floor(this.p.y + 0.1), fy2 = Math.floor(this.p.y + 1.2)
+    const feet = this.world.get(fx, fy1, fz), head = this.world.get(fx, fy2, fz)
+    if (feet === B.end_portal || head === B.end_portal) {
+      if (this.dimension === 'overworld') return this.enterEnd(feet === B.end_portal ? fy1 : fy2)
+      if (this.dimension === 'end') return this.exitEnd()
+    }
+    const inPortal = this.dimension !== 'end' && (feet === B.nether_portal || head === B.nether_portal)
+    if (inPortal) {
+      if (!this.portalHum) {
+        this.portalHum = true
+        this.sound.portal()
+      }
+      this.portalCharge = Math.min(1, this.portalCharge + dt / 1.15)
+      this.setPortal(this.portalCharge)
+      if (this.portalCharge >= 1) this.useNetherPortal()
+    } else {
+      this.portalHum = false
+      if (this.portalCharge > 0) this.portalCharge = Math.max(0, this.portalCharge - dt * 2.5)
+      this.setPortal(this.portalCharge)
+    }
+  }
+  private setPortal(v: number) {
+    const q = Math.round(v * 20) / 20
+    if (q === this.portalShown) return
+    this.portalShown = q
+    this.set({ portal: q })
+  }
+  /** Build the return portal over the fountain at the centre of the End island. */
+  private openExitPortal(announce: boolean) {
+    const w = this.world
+    if (!w.has(0, 0)) return
+    const top = w.top(0, 0)
+    if (w.get(0, top, 0) === B.end_portal) return
+    for (let dz = -2; dz <= 2; dz++)
+      for (let dx = -2; dx <= 2; dx++) {
+        if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue
+        const edge = Math.abs(dx) === 2 || Math.abs(dz) === 2
+        w.set(dx, top, dz, edge ? B.bedrock : B.end_portal)
+        for (let dy = 1; dy <= 3; dy++) {
+          const id = w.get(dx, top + dy, dz)
+          if (id !== 0 && BLOCKS[id].shape !== 'cross') w.set(dx, top + dy, dz, 0)
+        }
+      }
+    w.set(2, top - 1, 2, B.bedrock)
+    w.set(2, top, 2, B.dragon_egg)
+    this.portalCool = Math.max(this.portalCool, 5)
+    this.spark(new THREE.Vector3(0.5, top + 1, 0.5), 60)
+    if (announce) this.toast('The Ender Dragon is defeated! The End Portal is open — head home.')
+  }
+  private dragonDefeated() {
+    this.flags.dragonDead = true
+    saveFlags(this.flags)
+    this.openExitPortal(true)
+  }
+  private locateStronghold() {
+    const found = nearestStronghold(this.seed, Math.floor(this.p.x), Math.floor(this.p.z))
+    this.sound.eyeThrow()
+    this.swing = 0
+    if (!found) {
+      this.toast('The Eye of Ender found nothing')
+      return
+    }
+    const dx = found.site.x - this.p.x, dz = found.site.z - this.p.z
+    const len = Math.hypot(dx, dz) || 1
+    const m = this.items.mesh(I.eye_ender)
+    m.scale.setScalar(0.55)
+    m.position.copy(this.eyePos())
+    this.scene.add(m)
+    this.eyeFx.push({ m, v: new THREE.Vector3((dx / len) * 8.5, 6.4, (dz / len) * 8.5), life: 2.6 })
+    this.toast(`The Eye of Ender points ${compassWord(dx, dz)} — the stronghold is about ${Math.round(found.dist)} blocks away, underground`)
+  }
+  private eyeStep(dt: number) {
+    for (let i = this.eyeFx.length - 1; i >= 0; i--) {
+      const e = this.eyeFx[i]
+      e.life -= dt
+      e.v.y -= 5 * dt
+      e.m.position.addScaledVector(e.v, dt)
+      e.m.rotation.y += dt * 9
+      if (e.life <= 0) {
+        this.scene.remove(e.m)
+        this.eyeFx.splice(i, 1)
+      }
+    }
+  }
+  private hintFor(id: number) {
+    const text = PICKUP_HINTS[id]
+    if (!text) return
+    const hints = this.flags.hints ?? (this.flags.hints = {})
+    if (hints[String(id)]) return
+    hints[String(id)] = true
+    saveFlags(this.flags)
+    this.toast(text)
+  }
+  private spark(p: THREE.Vector3, n: number) {
+    const c = new THREE.Color()
+    for (let i = 0; i < n; i++) {
+      const k = this.bitNext++ % this.bitData.length, q = this.bitData[k]
+      q.p.copy(p)
+      q.v.set((Math.random() - 0.5) * 7, Math.random() * 6, (Math.random() - 0.5) * 7)
+      q.life = 0.5 + Math.random() * 0.6
+      c.setHSL(0.08 + Math.random() * 0.06, 1, 0.6 + Math.random() * 0.25)
+      this.bits.setColorAt(k, c)
+    }
+    if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true
   }
   newWorld() {
     this.wiped = true
     try {
       localStorage.removeItem(SAVE)
-      for (const d of ['overworld', 'nether', 'end']) localStorage.removeItem(`${SAVE}-${d}`)
+      for (const d of DIMENSIONS) localStorage.removeItem(`${SAVE}-${d}`)
       localStorage.removeItem(DIMENSION)
       localStorage.removeItem(WORLD_SEED)
     } catch { /* storage blocked: nothing to clear */ }
+    clearProgress()
     location.reload()
   }
   setStick(x: number, y: number) {
@@ -380,7 +636,7 @@ export class Engine {
   switchCam() {
     const cam = ((this.state.cam + 1) % 3) as CamMode
     this.set({ cam })
-    this.toast(['Pehle vyakti camera', 'Peeche se camera', 'Saamne se camera'][cam])
+    this.toast(['First-person view', 'Third-person view', 'Front view'][cam])
   }
   select(i: number) {
     if (i === this.state.sel) return
@@ -403,11 +659,24 @@ export class Engine {
     this.inv.move(a, b)
     this.syncInv()
   }
+  equipArmor(i: number) {
+    if (!this.inv.equip(i)) return
+    this.sound.equip()
+    this.syncInv()
+  }
+  unequipArmor(k: number) {
+    if (!this.inv.unequip(k)) {
+      if (this.inv.armor[k]) this.toast('No room in your inventory')
+      return
+    }
+    this.sound.equip()
+    this.syncInv()
+  }
   craft(r: Recipe) {
     if (!this.inv.can(r)) return
     for (const q of r.need) this.inv.take(q)
     const tool = ITEMS.get(r.out)!
-    const left = this.inv.add(r.out, r.n, tool.tool ? TIER_USES[tool.tier!] : undefined)
+    const left = this.inv.add(r.out, r.n, tool.uses ?? (tool.tool ? TIER_USES[tool.tier!] : undefined))
     if (left) this.drop(r.out, left, this.p.x, this.p.y + 1, this.p.z)
     this.sound.craft()
     this.syncInv()
@@ -427,26 +696,37 @@ export class Engine {
     return Math.max(0, (this.days - 1) * 100)
   }
   returnToTitle() {
-    this.save()
-    // The save written while dead already holds the respawn position and full health,
-    // so bring the live player back in line with it before the next "continue".
     if (this.state.hp <= 0) {
-      this.p.set(this.spawn[0] + 0.5, this.spawn[1], this.spawn[2] + 0.5)
-      this.v.set(0, 0, 0)
-      this.placed = false
+      // deaths outside the overworld wake up at the overworld spawn, so switch there before showing the menu
       this.mobs.clearHostile()
       this.set({ hp: 20, food: 20, air: 10 })
+      if (this.dimension !== 'overworld') {
+        const rec = readSave('overworld')
+        const s = rec?.spawn ?? this.spawn
+        this.travelTo('overworld', [s[0] + 0.5, s[1], s[2] + 0.5])
+      } else {
+        this.p.set(this.spawn[0] + 0.5, this.spawn[1], this.spawn[2] + 0.5)
+        this.v.set(0, 0, 0)
+        this.placed = false
+      }
     }
+    this.save()
     this.release()
     if (document.pointerLockElement) document.exitPointerLock()
     this.set({ phase: 'menu', panel: null })
   }
   respawn() {
-    this.p.set(this.spawn[0] + 0.5, this.spawn[1], this.spawn[2] + 0.5)
-    this.v.set(0, 0, 0)
-    this.placed = false
     this.mobs.clearHostile()
-    this.set({ phase: 'playing', hp: 20, food: 20, air: 10 })
+    if (this.dimension !== 'overworld') {
+      const rec = readSave('overworld')
+      const s = rec?.spawn ?? this.spawn
+      this.travelTo('overworld', [s[0] + 0.5, s[1], s[2] + 0.5])
+    } else {
+      this.p.set(this.spawn[0] + 0.5, this.spawn[1], this.spawn[2] + 0.5)
+      this.v.set(0, 0, 0)
+      this.placed = false
+    }
+    this.set({ phase: 'playing', hp: 20, food: 20, air: 10, portal: 0 })
     if (!this.state.touch) this.lock()
   }
 
@@ -485,10 +765,7 @@ export class Engine {
       if (e.code === 'Space' || e.code === 'Tab') e.preventDefault()
       if (e.repeat) return
       this.keys.add(e.code)
-      if (e.code === 'KeyN') this.changeDimension('nether')
-      else if (e.code === 'KeyO') this.changeDimension('overworld')
-      else if (e.code === 'KeyX') this.changeDimension('end')
-      else if (e.code === 'KeyE') this.open('hand')
+      if (e.code === 'KeyE') this.open('hand')
       else if (e.code === 'KeyV') this.switchCam()
       else if (e.code === 'KeyC') this.toggleCrouch()
       else if (e.code === 'ShiftLeft') this.toggleCrouch(true)
@@ -564,8 +841,11 @@ export class Engine {
     const { origin, direction } = this.ray.ray
     const reach = (this.state.touch ? 6 : 5.2) + origin.distanceTo(this.eyePos())
     const hit = this.world.raycast(origin, direction, reach)
-    const mob = this.mobs.pick(origin, direction, Math.min(reach - 1, hit?.dist ?? 99))
-    return { hit, mob: mob?.mob ?? null }
+    const max = Math.min(reach - 1, hit?.dist ?? 99)
+    const mob = this.mobs.pick(origin, direction, max)
+    let end = this.dimension === 'end' ? this.endFight.pick(origin, direction, max) : null
+    if (mob && end && mob.dist <= end.dist) end = null
+    return { hit, mob: end ? null : mob?.mob ?? null, end }
   }
   private eyePos() {
     return new THREE.Vector3(this.p.x, this.p.y + this.eye, this.p.z)
@@ -578,13 +858,21 @@ export class Engine {
     if (!s || !ITEMS.get(s.id)!.tool) return
     s.dur = (s.dur ?? TIER_USES[ITEMS.get(s.id)!.tier!]) - n
     if (s.dur <= 0) {
-      this.toast(`${ITEMS.get(s.id)!.name} toot gaya`)
+      this.toast(`${ITEMS.get(s.id)!.name} broke`)
       this.inv.slots[this.state.sel] = null
       this.sound.broke(true)
     }
     this.syncInv()
   }
-  private hitMob(a: { mob: Mob | null }, gentle = false) {
+  private hitMob(a: { mob: Mob | null; end?: EndTarget | null }, gentle = false) {
+    if (a.end) {
+      this.swing = 0
+      const it = this.held() ? ITEMS.get(this.held()!.id)! : null
+      this.endFight.strike(a.end, it?.tool ? it.damage : 2, this.p)
+      this.sound.hit()
+      if (it?.tool) this.wear(it.tool === 'sword' ? 1 : 2)
+      return true
+    }
     if (!a.mob) return false
     this.swing = 0
     if (gentle && this.mobs.shear(a.mob)) return true
@@ -601,13 +889,65 @@ export class Engine {
       return
     }
     const h = a.hit, s = this.held(), it = s ? ITEMS.get(s.id)! : null
+    // barter: show a piglin a gold ingot
+    if (a.mob && a.mob.kind === 'piglin' && s?.id === I.gold) {
+      if (this.mobs.barter(a.mob)) {
+        this.inv.use(this.state.sel)
+        this.syncInv()
+        this.sound.barter()
+        this.swing = 0
+      }
+      return
+    }
+    // lighting a nether portal with the fire starter
+    if (s?.id === I.firestarter) {
+      this.swing = 0
+      if (!h) return
+      if (this.dimension === 'end') return this.toast('Portals cannot be lit here')
+      const frame = tryIgnitePortal(this.world, { x: h.x, y: h.y, z: h.z }, h.n)
+      if (frame) {
+        this.sound.ignite()
+        this.spark(new THREE.Vector3(frame.anchor.x + 0.5, frame.anchor.y + 1, frame.anchor.z + 0.5), 30)
+        this.toast('The Nether portal is lit! Step inside.')
+      } else {
+        this.toast('Build a 4×5 obsidian frame with a 2×3 opening in the middle')
+      }
+      return
+    }
+    // Eye of Ender: fit it into a frame, or throw it to find the stronghold
+    if (s?.id === I.eye_ender) {
+      if (h && h.id === B.end_frame && this.dimension === 'overworld') {
+        this.world.set(h.x, h.y, h.z, B.end_frame_eye)
+        this.inv.use(this.state.sel)
+        this.sound.eyePlace()
+        this.swing = 0
+        this.syncInv()
+        const center = activateEndPortal(this.world, h.x, h.y, h.z)
+        if (center) {
+          this.sound.endPortal()
+          this.spark(new THREE.Vector3(center.x + 1, center.y + 0.6, center.z + 1), 44)
+          this.toast('The End Portal is open! Step inside.')
+        }
+        return
+      }
+      this.locateStronghold()
+      if (Math.random() < 0.2) {
+        this.inv.use(this.state.sel)
+        this.syncInv()
+      }
+      return
+    }
     if (h && !this.state.crouch) {
       if (h.id === B.bench) return this.open('bench')
       if (h.id === B.kiln) return this.open('kiln')
-      if (h.id === B.bed) return this.sleep(h)
+      if (h.id === B.bed) {
+        if (this.dimension !== 'overworld') return this.toast('You can only sleep in the Overworld')
+        return this.sleep(h)
+      }
+      if (h.id === B.end_frame) return this.toast('End Portal Frame: fill the ring with Eyes of Ender')
     }
     if (it?.food) {
-      if (this.state.food >= 20) return this.toast('Pet bhara hua hai')
+      if (this.state.food >= 20) return this.toast('You are full')
       this.set({ food: Math.min(20, this.state.food + it.food) })
       this.inv.use(this.state.sel)
       this.sound.eat()
@@ -625,7 +965,7 @@ export class Engine {
       const inMe = x + 1 > this.p.x - HW + e && x < this.p.x + HW - e && z + 1 > this.p.z - HW + e && z < this.p.z + HW - e && y + 1 > this.p.y + e && y < this.p.y + (this.state.crouch ? 1.4 : 1.75)
       if (inMe || this.mobs.list.some((m) => Math.abs(m.p.x - x - 0.5) < m.s.hw + 0.5 && Math.abs(m.p.z - z - 0.5) < m.s.hw + 0.5 && m.p.y < y + 1 && m.p.y + m.s.h > y)) return
     }
-    if (FRAGILE.has(b.id) && !this.world.solid(x, y - 1, z)) return this.toast('Iske neeche zameen chahiye')
+    if (FRAGILE.has(b.id) && !this.world.solid(x, y - 1, z)) return this.toast('It needs ground underneath')
     this.world.set(x, y, z, b.id)
     this.inv.use(this.state.sel)
     this.sound.place()
@@ -634,20 +974,20 @@ export class Engine {
     this.syncInv()
   }
   private sleep(h: Hit) {
-    if (this.sky.day > 0.5) return this.toast('Yahan ab aapka ghar hai. Raat ko so sakte hain.')
-    if (this.mobs.list.some((m) => m.s.hostile && m.p.distanceTo(this.p) < 9)) return this.toast('Aas paas khatra hai!')
+    if (this.sky.day > 0.5) return this.toast('This is home. You can sleep at night.')
+    if (this.mobs.list.some((m) => m.s.hostile && m.p.distanceTo(this.p) < 9)) return this.toast('Something hostile is nearby!')
     // Only register the bed as the respawn point after sleeping is actually allowed.
     this.spawn = [h.x, h.y + 1, h.z]
     this.time = (Math.floor(this.time / DAY) + (this.time % DAY > DAY * 0.4 ? 1 : 0)) * DAY + 0.03 * DAY
     this.mobs.clearHostile()
-    this.toast('Subah ho gayi')
+    this.toast('Good morning')
   }
 
   private breakTime(id: number) {
     const b = BLOCKS[id], s = this.held(), it = s ? ITEMS.get(s.id)! : null
     const match = !!it?.tool && it.tool === b.tool
     const can = b.tier === undefined || (match && it!.tier! >= b.tier)
-    return { need: (b.hard * 1.15 * (can ? 1 : 2.8)) / (match ? TIER_SPEED[it!.tier!] : 1), can }
+    return { need: (b.hard * 1.15 * (can ? 1 : 2.4)) / (match ? TIER_SPEED[it!.tier!] : 1), can }
   }
   private digStep(dt: number, hit: Hit | null) {
     if (!hit || BLOCKS[hit.id].hard > 1e6) {
@@ -678,6 +1018,10 @@ export class Engine {
     if (!id || id === B.water) return
     const b = BLOCKS[id]
     this.world.set(x, y, z, 0)
+    if (id === B.obsidian && breakPortalNear(this.world, x, y, z)) {
+      this.sound.endPortal()
+      this.toast('The Nether portal closed')
+    }
     this.burst(x, y, z, id, 12)
     this.sound.broke(b.tool === 'pick')
     if (drops) {
@@ -766,6 +1110,7 @@ export class Engine {
           if (left < d.n) {
             this.sound.pickup()
             this.syncInv()
+            this.hintFor(d.id)
           }
           d.n = left
           if (!left) {
@@ -820,8 +1165,30 @@ export class Engine {
   }
 
   // ---------- survival ----------
+  private wearArmor() {
+    let changed = false
+    for (let k = 0; k < this.inv.armor.length; k++) {
+      const s = this.inv.armor[k]
+      if (!s) continue
+      const item = ITEMS.get(s.id)!
+      s.dur = (s.dur ?? item.uses ?? 1) - 1
+      if (s.dur <= 0) {
+        this.inv.armor[k] = null
+        this.toast(`${item.name} broke`)
+        this.sound.broke(false)
+      }
+      changed = true
+    }
+    if (changed) this.syncInv()
+  }
   private damage(n: number, from?: THREE.Vector3) {
     if (this.state.phase !== 'playing' || n <= 0) return
+    const defense = this.inv.defense()
+    // Worn armor softens blows from creatures and crystals; falls, lava and cacti still hurt fully.
+    if (from && defense > 0) {
+      n *= 1 - Math.min(0.8, defense * 0.035)
+      this.wearArmor()
+    }
     const hp = this.state.hp - n
     this.sound.hurt()
     if (from) {
@@ -856,6 +1223,12 @@ export class Engine {
         else this.damage(2)
       } else if (this.state.air < 10) this.set({ air: Math.min(10, this.state.air + 3) })
     }
+    this.lavaT += dt
+    if (this.lavaT > 0.5) {
+      this.lavaT = 0
+      const fx = Math.floor(this.p.x), fz = Math.floor(this.p.z)
+      if (this.world.get(fx, Math.floor(this.p.y + 0.35), fz) === B.lava || this.world.get(fx, Math.floor(this.p.y + this.eye), fz) === B.lava) this.damage(4)
+    }
     this.pokeT -= dt
     if (this.pokeT <= 0) {
       const { x, y, z } = this.p
@@ -881,24 +1254,26 @@ export class Engine {
     const h = st.crouch ? 1.4 : 1.75
     const at = (y: number) => w.get(Math.floor(this.p.x), Math.floor(this.p.y + y), Math.floor(this.p.z))
     const wet = at(0.35) === B.water, headWet = at(this.eye) === B.water
+    const hot = at(0.35) === B.lava || at(this.eye) === B.lava
+    const fluid = wet || hot
     const sprint = !st.crouch && my > 0.9 && st.food > 5 && (this.keys.has('ControlLeft') || this.stick.y > 0.94)
-    const speed = (st.crouch ? 1.7 : sprint ? 6.4 : 4.4) * (wet ? 0.62 : 1)
+    const speed = (st.crouch ? 1.7 : sprint ? 6.4 : 4.4) * (hot ? 0.5 : wet ? 0.62 : 1)
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw)
     const tx = (mx * c - my * s) * speed, tz = (-mx * s - my * c) * speed
     const k = Math.min(1, dt * (this.ground ? 13 : wet ? 5 : 3.2))
     this.v.x += (tx - this.v.x) * k
     this.v.z += (tz - this.v.z) * k
     const jump = this.jumpHeld || this.keys.has('Space')
-    if (wet) {
-      const goal = jump ? 3.4 : st.crouch ? -3.2 : -1
+    if (fluid) {
+      const goal = jump ? (hot ? 2.2 : 3.4) : st.crouch ? -3.2 : hot ? -1.6 : -1
       this.v.y += (goal - this.v.y) * Math.min(1, dt * 4)
       this.peak = this.p.y
-      if (!this.wasWet && this.v.y < -2) this.sound.splash()
+      if (!this.wasWet && this.v.y < -2 && wet) this.sound.splash()
     } else {
       if (jump && this.ground) this.v.y = 8.5
       this.v.y = Math.max(-50, this.v.y - GRAVITY * dt)
     }
-    this.wasWet = wet
+    this.wasWet = fluid
     // crouching never walks off an edge
     if (st.crouch && this.ground && this.v.y <= 0) {
       if (!w.overlaps(this.p.x + this.v.x * dt, this.p.y - 0.6, this.p.z, HW, 0.5)) this.v.x = 0
@@ -985,7 +1360,7 @@ export class Engine {
     const target = st.crouch ? 1.22 : 1.56
     this.eye += (target - this.eye) * Math.min(1, dt * 12)
 
-    const covered = this.p.y < this.world.top(Math.floor(this.p.x), Math.floor(this.p.z)) - 5
+    const covered = this.dimension === 'overworld' && this.p.y < this.world.top(Math.floor(this.p.x), Math.floor(this.p.z)) - 5
     const lum = covered ? 0.45 : 1
     ;(this.vmArm.material as THREE.MeshLambertMaterial).color.setScalar(lum)
     this.rig.mat.color.setScalar(lum)
@@ -1043,6 +1418,9 @@ export class Engine {
     }
   }
 
+  private daylight() {
+    return this.dimension === 'overworld' ? this.sky.day : 0
+  }
   private loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop)
     const raw = (now - (this.last || now)) / 1000
@@ -1052,6 +1430,20 @@ export class Engine {
     shared.uTime.value += dt
     const st = this.state
     this.world.update(this.p.x, this.p.z)
+
+    // streaming in a dimension reached through a portal
+    if (this.traveling && this.world.ready) {
+      const got = this.world.loadedAround(this.p.x, this.p.z, 1)
+      const cur = st.travel
+      if (cur && Math.abs(cur.progress - got) > 0.02) this.set({ travel: { ...cur, progress: got } })
+      if (got === 1) {
+        this.traveling = false
+        this.land()
+        this.set({ travel: null })
+        if (this.dimension === 'end' && this.flags.dragonDead) this.openExitPortal(false)
+        if (st.phase === 'playing') this.toast(DIMENSION_ARRIVED[this.dimension])
+      }
+    }
 
     if (st.phase === 'loading' && this.world.ready) {
       const got = this.world.loadedAround(this.p.x, this.p.z, 2)
@@ -1064,20 +1456,24 @@ export class Engine {
     let under = false
     if (st.phase === 'playing' || st.phase === 'dead') {
       const here = this.world.has(this.p.x, this.p.z)
-      if (here && !this.placed) this.land()
-      if (st.phase === 'playing' && here && this.placed) {
+      if (here && !this.placed && !this.traveling) this.land()
+      if (st.phase === 'playing' && here && this.placed && !this.traveling) {
         under = this.physics(dt)
         this.time += dt
         this.act(dt)
+        this.portalTick(dt)
       }
-      this.mobs.update(dt, { p: this.p, crouch: st.crouch, alive: this.state.phase === 'playing' }, this.sky.day)
+      this.mobs.update(dt, { p: this.p, crouch: st.crouch, alive: this.state.phase === 'playing' && !this.traveling }, this.daylight())
+      if (this.dimension === 'end' && !this.traveling) this.endFight.update(dt, { p: this.p, alive: st.phase === 'playing' }, this.world)
       this.dropStep(dt)
       this.decayStep()
     }
+    this.eyeStep(dt)
     this.bitStep(dt)
     this.visuals(dt)
-    under ||= this.world.get(Math.floor(this.cam.position.x), Math.floor(this.cam.position.y), Math.floor(this.cam.position.z)) === B.water
-    this.sky.update((this.time % DAY) / DAY, this.cam.position, this.p, this.world.radius * 16 - 4, under)
+    const camBlock = this.world.get(Math.floor(this.cam.position.x), Math.floor(this.cam.position.y), Math.floor(this.cam.position.z))
+    under ||= camBlock === B.water || camBlock === B.lava
+    this.sky.update((this.time % DAY) / DAY, this.cam.position, this.p, this.world.radius * 16 - 4, under, this.dimension)
     this.sound.tick()
 
     this.tick += dt
@@ -1085,13 +1481,24 @@ export class Engine {
       this.tick = 0
       const f = (this.time % DAY) / DAY, mins = Math.floor(((6 + f * 24) % 24) * 60)
       const clock = `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(Math.floor((mins % 60) / 10) * 10).padStart(2, '0')}`
-      const biome = BIOMES[this.world.biome(this.p.x, this.p.z)].name, night = this.sky.day < 0.4
+      const biome = BIOMES[this.world.biome(this.p.x, this.p.z)].name, night = this.dimension === 'overworld' && this.sky.day < 0.4
       const day = Math.floor(this.time / DAY) + 1
       if (day > this.days) {
         this.days = day
-        this.toast(`Din ${day}`)
+        if (this.dimension === 'overworld') this.toast(`Day ${day}`)
       }
-      if (clock !== st.clock || biome !== st.biome || night !== st.night || day !== st.day) this.set({ clock, biome, night, day })
+      const boss = this.dimension === 'end' ? this.endFight.boss() : null
+      const bossKey = boss ? `${boss.hp}/${boss.max}` : ''
+      const patch: Partial<Snapshot> = {}
+      if (clock !== st.clock) patch.clock = clock
+      if (biome !== st.biome) patch.biome = biome
+      if (night !== st.night) patch.night = night
+      if (day !== st.day) patch.day = day
+      if (bossKey !== this.bossKey) {
+        this.bossKey = bossKey
+        patch.boss = boss
+      }
+      if (Object.keys(patch).length) this.set(patch)
     }
     if (this.toastT > 0 && (this.toastT -= dt) <= 0) this.set({ toast: '' })
     this.saveT += dt
@@ -1129,7 +1536,7 @@ export class Engine {
       if (this.mouseDown) digging = true
       a ??= this.aim()
       if (digging) {
-        if (a.mob) {
+        if (a.mob || a.end) {
           this.dig = null
           if (this.swing >= 1) this.hitMob(a)
         } else this.digStep(dt, a.hit)
@@ -1178,13 +1585,14 @@ export class Engine {
     if (this.state.phase !== 'playing' && this.state.phase !== 'dead') return
     const dead = this.state.phase === 'dead'
     const s: Save = {
-      v: 1, dimension: readDimension(), seed: this.seed, edits: this.world.serialize(), p: dead ? [this.spawn[0] + 0.5, this.spawn[1], this.spawn[2] + 0.5] : [this.p.x, this.p.y, this.p.z],
+      v: 1, dimension: this.dimension, seed: this.seed, edits: this.world.serialize(), p: dead ? [this.spawn[0] + 0.5, this.spawn[1], this.spawn[2] + 0.5] : [this.p.x, this.p.y, this.p.z],
       spawn: this.spawn, yaw: this.yaw, pitch: this.pitch, hp: dead ? 20 : this.state.hp, food: dead ? 20 : this.state.food, time: this.time, slots: this.inv.slots,
+      armor: this.inv.armor,
     }
     try {
       localStorage.setItem(`${SAVE}-${s.dimension ?? 'overworld'}`, JSON.stringify(s))
     } catch {
-      this.toast('Is device par duniya save nahi ho pa rahi')
+      this.toast('Could not save the world on this device')
     }
   }
   dispose() {
@@ -1192,6 +1600,11 @@ export class Engine {
     this.abort.abort()
     cancelAnimationFrame(this.raf)
     this.release()
+    this.endFight.dispose()
+    for (const d of this.drops) this.scene.remove(d.m)
+    this.drops = []
+    for (const e of this.eyeFx) this.scene.remove(e.m)
+    this.eyeFx = []
     this.mobs.dispose()
     this.sound.dispose()
     this.world.dispose()

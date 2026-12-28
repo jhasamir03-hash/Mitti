@@ -1,17 +1,20 @@
-import { ITEMS } from './blocks'
+import { ARMOR_KINDS, ITEMS } from './blocks'
 import type { Need, Recipe } from './recipes'
 
 export interface Slot {
   id: number
   n: number
-  /** uses left, tools only */
+  /** uses left, gear only */
   dur?: number
 }
 export const HOTBAR = 10
 export const SLOTS = 40
+export const ARMOR_SLOTS = 4
 
 export class Inventory {
   slots: (Slot | null)[] = new Array(SLOTS).fill(null)
+  /** equipped armor, in ARMOR_KINDS order: helmet, chest, legs, boots */
+  armor: (Slot | null)[] = new Array(ARMOR_SLOTS).fill(null)
 
   /** returns how many did not fit */
   add(id: number, n: number, dur?: number) {
@@ -68,5 +71,31 @@ export class Inventory {
       this.slots[a] = y
       this.slots[b] = x
     }
+  }
+  /** wear the armor piece in a bag slot, swapping out whatever was in that armor slot */
+  equip(i: number) {
+    const s = this.slots[i]
+    if (!s) return false
+    const it = ITEMS.get(s.id)
+    if (!it?.armor) return false
+    const k = ARMOR_KINDS.indexOf(it.armor)
+    if (k < 0) return false
+    this.slots[i] = this.armor[k]
+    this.armor[k] = s
+    return true
+  }
+  /** take an armor piece off; needs one free bag slot */
+  unequip(k: number) {
+    const s = this.armor[k]
+    if (!s) return false
+    if (this.slots.every(Boolean)) return false
+    this.armor[k] = null
+    this.add(s.id, s.n, s.dur)
+    return true
+  }
+  defense() {
+    let total = 0
+    for (const s of this.armor) if (s) total += ITEMS.get(s.id)?.defense ?? 0
+    return total
   }
 }

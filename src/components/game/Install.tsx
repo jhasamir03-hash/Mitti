@@ -4,24 +4,24 @@ import { promptInstall, useInstallState, type InstallPlatform } from '@/lib/pwa'
 
 const STEPS: Record<InstallPlatform, string[]> = {
   ios: [
-    'Safari mein neeche Share button dabao',
-    "'Add to Home Screen' chuno",
-    "'Add' dabao — Mitti home screen par aa jayegi",
+    'Tap the Share button at the bottom of Safari',
+    "Choose 'Add to Home Screen'",
+    "Tap 'Add' — Mitti will appear on your home screen",
   ],
   android: [
-    'Chrome ka menu (teen dots) kholo',
-    "'Install app' ya 'Add to Home screen' dabao",
-    "'Install' dabao — Mitti ek app ki tarah khulegi",
+    'Open the Chrome menu (three dots)',
+    "Tap 'Install app' or 'Add to Home screen'",
+    "Tap 'Install' — Mitti will open like an app",
   ],
   desktop: [
-    'Address bar ke daayein taraf install icon dabao',
-    "Ya browser menu se 'Install Mitti' chuno",
-    'Install ke baad Mitti offline bhi chalegi',
+    'Click the install icon on the right side of the address bar',
+    "Or choose 'Install Mitti' from the browser menu",
+    'Once installed, Mitti also works offline',
   ],
   other: [
-    'Browser ka menu kholo',
-    "'Install app' ya 'Add to Home screen' dhoondo",
-    'Confirm karo — Mitti ek app ki tarah khulegi',
+    'Open the browser menu',
+    "Find 'Install app' or 'Add to Home screen'",
+    'Confirm — Mitti will open like an app',
   ],
 }
 
@@ -55,18 +55,18 @@ export function InstallButton() {
       </button>
       {help && (
         <div className="over install-help" role="dialog" aria-modal="true" aria-labelledby="install-title">
-          <button ref={close} className="install-close" onClick={() => setHelp(false)} aria-label="Band karo">
+          <button ref={close} className="install-close" onClick={() => setHelp(false)} aria-label="Close">
             <X aria-hidden="true" />
           </button>
-          <h2 id="install-title">Mitti ko download karo</h2>
-          <p>App ki tarah install karo — home screen se ek tap mein kholo, internet ke bina bhi khelo.</p>
+          <h2 id="install-title">Download Mitti</h2>
+          <p>Install it like an app — open it from your home screen with one tap, and play even without internet.</p>
           <ol>
             {STEPS[platform].map((step) => (
               <li key={step}>{step}</li>
             ))}
           </ol>
           <button className="big" onClick={() => setHelp(false)}>
-            Samajh gaya
+            Got it
           </button>
         </div>
       )}

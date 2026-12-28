@@ -7,8 +7,8 @@ import { PwaManager } from '@/components/pwa-manager'
 
 import '../styles.css'
 
-const siteName = 'MITTI: mitti ki duniya'
-const siteDescription = 'Browser mein khelo: clay se bani khuli block duniya. Todo, banao, jaanwaron se milo aur raat se bacho.'
+const siteName = 'MITTI: A World of Clay'
+const siteDescription = 'Play in your browser: an open block world shaped from clay. Build a Nether portal, meet Blazes and Piglins, find the stronghold and face the Ender Dragon.'
 
 export const Route = createRootRoute({
   head: () => ({
@@ -83,7 +83,7 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="hi-Latn">
+    <html lang="en">
       <head>
         <HeadContent />
       </head>
