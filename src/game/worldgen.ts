@@ -581,7 +581,28 @@ export class WorldGen {
         }
       }
     this.stampFortress(blocks, cx, cz)
+    this.ancientDebris(blocks, cx, cz)
     return { blocks, biomes }
+  }
+
+  /** Rare Ancient Debris veins buried in the lower Netherrack. */
+  private ancientDebris(d: Uint8Array, cx: number, cz: number) {
+    const r = rng(Math.floor(hash2(cx, cz, this.seed ^ 0xdeb) * 2 ** 31))
+    for (let i = 0; i < 7; i++) {
+      let x = Math.floor(r() * CS), z = Math.floor(r() * CS), y = 9 + Math.floor(r() * 21)
+      const size = 2 + Math.floor(r() * 4)
+      for (let k = 0; k < size; k++) {
+        if (x >= 0 && x < CS && z >= 0 && z < CS && y > 1 && y < 34) {
+          const q = idx(x, y, z)
+          if (d[q] === B.netherrack) d[q] = B.ancient_debris
+        }
+        const dir = Math.floor(r() * 4)
+        if (dir === 0) x++
+        else if (dir === 1) x--
+        else if (dir === 2) z++
+        else y--
+      }
+    }
   }
 
   // ---------- End ----------

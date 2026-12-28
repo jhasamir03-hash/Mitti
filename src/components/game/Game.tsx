@@ -33,7 +33,7 @@ export function Game() {
 
   return (
     <main className="mitti">
-      <canvas ref={canvas} aria-label="Mitti ki 3D duniya" />
+      <canvas ref={canvas} aria-label="Mitti 3D world" />
       {failed ? <Trouble /> : engine ? <Screens engine={engine} /> : <Title progress={0} />}
     </main>
   )
@@ -65,9 +65,9 @@ function Screens({ engine }: { engine: Engine }) {
 function Trouble() {
   return (
     <div className="over">
-      <h2>Duniya nahi khul payi</h2>
-      <p>Is browser mein WebGL 2 chahiye. Chrome ya Safari ka naya version try karein, phir page reload karein.</p>
-      <button className="big" onClick={() => location.reload()}>Reload karo</button>
+      <h2>The world could not load</h2>
+      <p>This browser needs WebGL 2. Try a newer version of Chrome or Safari, then reload the page.</p>
+      <button className="big" onClick={() => location.reload()}>Reload</button>
     </div>
   )
 }
@@ -86,28 +86,28 @@ function Title({ progress, saved, touch, onPlay, onNew }: TitleProps) {
     <div className="title">
       <div className="title-in">
         <h1>Mitti</h1>
-        <p className="lede">Haath se bani ek poori duniya. Todo, banao, ghoomo, aur raat hone se pehle ghar bana lo.</p>
+        <p className="lede">A whole world shaped by hand. Break, build, explore — and put a roof over your head before night falls.</p>
         {ready ? (
           <div className="row">
-            <button className="big" onClick={onPlay}>{saved ? 'Khel jaari rakho' : 'Khelna shuru karo'}</button>
+            <button className="big" onClick={onPlay}>{saved ? 'Continue playing' : 'Start playing'}</button>
             {saved && (
               <button className="plain" onClick={() => (sure ? onNew?.() : setSure(true))}>
-                {sure ? 'Pakka? Purani duniya mit jayegi' : 'Nayi duniya'}
+                {sure ? 'Sure? Your old world will be deleted' : 'New world'}
               </button>
             )}
             <InstallButton />
           </div>
         ) : (
-          <div className="load" role="progressbar" aria-label="Duniya ban rahi hai" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+          <div className="load" role="progressbar" aria-label="Building the world" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
             <i style={{ transform: `scaleX(${0.04 + progress * 0.96})` }} />
-            <span>Duniya ban rahi hai</span>
+            <span>Building the world</span>
           </div>
         )}
         {ready && (
           <p className="how">
             {touch
-              ? 'Tap: rakho ya maaro. Daba ke rakho: todo. Ungli ghumao: chaaron taraf dekho. Kaali Shila se chaukhat bana kar Agni Paththar se narak ka dwar jalao.'
-              : 'WASD chalo, Space koodo, Shift jhuko, V camera, E saamaan. Left click todo, right click rakho. Kaali Shila ka chaukhat bana kar Agni Paththar se Narak dwar jalao; Ant Netra se stronghold dhoondho.'}
+              ? 'Tap: place or hit. Hold: mine. Drag: look around. You start with empty hands — gather wood, craft tools, then build an obsidian frame and light it with a Fire Starter to open the Nether.'
+              : 'WASD to move, Space to jump, Shift to crouch, V to change camera, E for inventory. Left click to break, right click to place. You start with empty hands — gather wood and craft your first tools. Build an obsidian frame and light it with a Fire Starter to open the Nether; use an Eye of Ender to find the stronghold.'}
           </p>
         )}
       </div>

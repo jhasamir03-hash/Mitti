@@ -320,6 +320,14 @@ const PIXEL: Partial<Record<Tile, Fn>> = {
     const moss = smooth(0.42, 0.62, m * 0.6 + patch * 0.5)
     return { c: mix(b.c, mix([58, 92, 44], [118, 152, 70], vn(x, y, 16, 255)), moss), h: b.h }
   },
+  ancient_debris: (x, y) => {
+    const k = cells(x, y, 4, 260), n = fb(x, y, 6, 261)
+    const plate = smooth(0.02, 0.12, k.d2 - k.d1)
+    const swirl = 0.5 + 0.5 * Math.sin((x + y) * 7 + n * 3)
+    const base = mix([40, 32, 32], [92, 76, 70], n * 0.65 + k.id * 0.35)
+    const hi = mix([124, 106, 96], [190, 164, 144], swirl)
+    return { c: mix(base, hi, plate * (0.32 + n * 0.34)), h: plate * 2.4 + n * 0.6 }
+  },
 }
 for (let i = 0; i < 4; i++)
   PIXEL[`crack${i}` as Tile] = (x, y) => {

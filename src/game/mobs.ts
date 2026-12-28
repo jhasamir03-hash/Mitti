@@ -91,6 +91,7 @@ export class Mobs {
   spawn(kind: string, x: number, y: number, z: number) {
     const s = SPECS[kind], rig = makeRig(kind)
     if (this.world.overlaps(x, y, z, s.hw, s.h)) return
+    if (this.list.some((o) => !o.dying && Math.abs(o.p.x - x) < o.s.hw + s.hw && Math.abs(o.p.z - z) < o.s.hw + s.hw && o.p.y < y + s.h && o.p.y + o.s.h > y)) return
     const yaw = Math.random() * 6.28
     this.list.push({
       kind, s, rig, p: new THREE.Vector3(x, y, z), v: new THREE.Vector3(), yaw, goal: yaw, hp: s.hp, walk: false,
@@ -124,6 +125,45 @@ export class Mobs {
       if (!this.world.overlaps(nx, player.y, player.z, playerRadius, playerHeight)) player.x = nx
       if (!this.world.overlaps(player.x, player.y, nz, playerRadius, playerHeight)) player.z = nz
     }
+  }
+
+  /** Push a walking creature out of other creatures and out of the player. */
+  private pushApart(m: Mob, player?: THREE.Vector3) {
+    const w = this.world
+    const blocked = (x: number, z: number) => w.overlaps(x, m.p.y, z, m.s.hw, m.s.h)
+    for (const o of this.list) {
+      if (o === m || o.dying) continue
+      if (o.p.y > m.p.y + m.s.h || o.p.y + o.s.h < m.p.y) continue
+      let dx = m.p.x - o.p.x, dz = m.p.z - o.p.z
+      const min = m.s.hw + o.s.hw
+      const d2 = dx * dx + dz * dz
+      if (d2 >= min * min) continue
+      let d = Math.sqrt(d2)
+      if (d < 1e-4) {
+        dx = Math.random() - 0.5
+        dz = Math.random() - 0.5
+        d = Math.hypot(dx, dz) || 1
+      }
+      const push = (min - d) * 0.5 + 0.002
+      const nx = m.p.x + (dx / d) * push, nz = m.p.z + (dz / d) * push
+      if (!blocked(nx, m.p.z)) m.p.x = nx
+      if (!blocked(m.p.x, nz)) m.p.z = nz
+    }
+    if (!player || m.p.y > player.y + 1.75 || m.p.y + m.s.h < player.y) return
+    let dx = m.p.x - player.x, dz = m.p.z - player.z
+    const min = m.s.hw + 0.34
+    const d2 = dx * dx + dz * dz
+    if (d2 >= min * min) return
+    let d = Math.sqrt(d2)
+    if (d < 1e-4) {
+      dx = Math.random() - 0.5
+      dz = Math.random() - 0.5
+      d = Math.hypot(dx, dz) || 1
+    }
+    const push = min - d + 0.01
+    const nx = m.p.x + (dx / d) * push, nz = m.p.z + (dz / d) * push
+    if (!blocked(nx, m.p.z)) m.p.x = nx
+    if (!blocked(m.p.x, nz)) m.p.z = nz
   }
 
   private remove(i: number) {
@@ -289,8 +329,8 @@ export class Mobs {
   }
   private toss(m: Mob) {
     const r = Math.random()
-    let id: number = I.coal
-    let n = 2 + Math.floor(Math.random() * 3)
+    let id: number
+    let n: number
     if (r < 0.35) {
       id = I.ender_pearl
       n = 1
@@ -303,9 +343,12 @@ export class Mobs {
     } else if (r < 0.77) {
       id = B.glowstone
       n = 2 + Math.floor(Math.random() * 3)
-    } else if (r < 0.9) {
+    } else if (r < 0.86) {
       id = B.nether_brick
       n = 3 + Math.floor(Math.random() * 4)
+    } else {
+      id = I.netherite_scrap
+      n = 1 + Math.floor(Math.random() * 2)
     }
     this.hooks.drop(id, n, m.p.clone().add(new THREE.Vector3(0, 1.3, 0)))
     this.hooks.voice(215)
@@ -413,6 +456,7 @@ export class Mobs {
       else m.v.y = Math.max(-40, m.v.y - 24 * dt)
       const r = w.move(m.p, m.v, m.s.hw, m.s.h, dt)
       m.ground = r.ground
+      this.pushApart(m, pl.alive ? pl.p : undefined)
       if (r.wall && m.walk && (m.ground || wet)) m.v.y = 7.6
       if (m.kind === 'rabbit' && m.walk && m.ground) m.v.y = 4.4
 

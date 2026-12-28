@@ -545,9 +545,9 @@ export function nearestStronghold(seed: number, x: number, z: number): { site: S
 
 /** Text description of the direction to a point, for the Eye of Ender hint. */
 export function compassWord(dx: number, dz: number) {
-  const ns = dz < -Math.abs(dx) * 0.4 ? 'uttar' : dz > Math.abs(dx) * 0.4 ? 'dakshin' : ''
-  const ew = dx > Math.abs(dz) * 0.4 ? 'purab' : dx < -Math.abs(dz) * 0.4 ? 'pashchim' : ''
-  return (ns + (ns && ew ? '-' : '') + ew) || 'paas'
+  const ns = dz < -Math.abs(dx) * 0.4 ? 'north' : dz > Math.abs(dx) * 0.4 ? 'south' : ''
+  const ew = dx > Math.abs(dz) * 0.4 ? 'east' : dx < -Math.abs(dz) * 0.4 ? 'west' : ''
+  return (ns && ew ? `${ns}-${ew}` : ns || ew) || 'almost straight down'
 }
 
 export { STRONGHOLD_Y }

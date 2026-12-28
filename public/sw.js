@@ -1,5 +1,5 @@
 /* Mitti service worker: caches the whole game so it opens and plays offline. */
-const VERSION = 'mitti-v2'
+const VERSION = 'mitti-v3'
 const SHELL = `${VERSION}-shell`
 const ASSETS = `${VERSION}-assets`
 const FONTS = `${VERSION}-fonts`
@@ -102,7 +102,7 @@ async function networkFirst(req) {
   } catch {
     const cached = await cache.match('/', { ignoreSearch: true })
     if (cached) return cached
-    return new Response('Mitti abhi offline hai. Pehli baar khelne ke liye internet chahiye.', {
+    return new Response('Mitti is offline right now. You need an internet connection the first time you play.', {
       status: 503,
       headers: { 'content-type': 'text/plain; charset=utf-8' },
     })

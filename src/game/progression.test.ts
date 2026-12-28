@@ -221,6 +221,23 @@ describe('World generation', () => {
     const far = gen.generate(9, 9)
     expect(far.blocks.every((id) => id === 0)).toBe(true)
   })
+
+  it('buries Ancient Debris in the Nether for the Netherite chain', () => {
+    let found = 0
+    for (let s = 1; s < 25 && !found; s++) {
+      const gen = new WorldGen(s, 'nether')
+      for (let cz = -1; cz <= 1 && !found; cz++)
+        for (let cx = -1; cx <= 1 && !found; cx++) {
+          const g = gen.generate(cx, cz)
+          for (const id of g.blocks)
+            if (id === B.ancient_debris) {
+              found++
+              break
+            }
+        }
+    }
+    expect(found).toBeGreaterThan(0)
+  })
 })
 
 describe('Progression content', () => {

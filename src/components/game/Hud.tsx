@@ -7,7 +7,7 @@ import type { Slot } from '@/game/inventory'
 export function ItemIcon({ engine, slot }: { engine: Engine; slot: Slot | null }) {
   if (!slot) return null
   const it = ITEMS.get(slot.id)!
-  const full = it.tool ? TIER_USES[it.tier!] : 0
+  const full = it.uses ?? (it.tool ? TIER_USES[it.tier!] : 0)
   const left = full ? (slot.dur ?? full) / full : 1
   return (
     <>
@@ -42,7 +42,7 @@ function Joystick({ engine }: { engine: Engine }) {
   }
   return (
     <div
-      ref={base} className="stick" role="application" aria-label="Chalne ke liye joystick"
+      ref={base} className="stick" role="application" aria-label="Movement joystick"
       onPointerDown={(e) => {
         if (id.current !== null) return
         id.current = e.pointerId
@@ -66,7 +66,7 @@ function Bar({ v, max, kind, label }: { v: number; max: number; kind: string; la
   )
 }
 
-const DIM_NAMES = { overworld: 'Prithvi', nether: 'Narak', end: 'Ant Dweep' } as const
+const DIM_NAMES = { overworld: 'Overworld', nether: 'The Nether', end: 'The End' } as const
 
 export function Hud({ engine, s }: { engine: Engine; s: Snapshot }) {
   const stop = (e: React.SyntheticEvent) => e.preventDefault()
@@ -79,7 +79,7 @@ export function Hud({ engine, s }: { engine: Engine; s: Snapshot }) {
         <strong>{s.night ? <Moon size={17} /> : <Sun size={17} />}{s.clock}</strong>
         <span className="dim-tag">{DIM_NAMES[s.dimension]}</span>
         <span>{s.biome}</span>
-        <span>Din {s.day}</span>
+        <span>Day {s.day}</span>
       </div>
       {s.boss && (
         <div className="boss" role="meter" aria-label={s.boss.name} aria-valuenow={s.boss.hp} aria-valuemin={0} aria-valuemax={s.boss.max}>
@@ -89,22 +89,22 @@ export function Hud({ engine, s }: { engine: Engine; s: Snapshot }) {
       )}
       {s.travel && (
         <div className="travel" role="status" aria-live="polite">
-          <p className="travel-kicker">Duniya badal rahi hai</p>
+          <p className="travel-kicker">Changing worlds</p>
           <h2>{s.travel.name}</h2>
-          <div className="load" role="progressbar" aria-label={`${s.travel.name} khul rahi hai`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(s.travel.progress * 100)}>
+          <div className="load" role="progressbar" aria-label={`Opening ${s.travel.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(s.travel.progress * 100)}>
             <i style={{ transform: `scaleX(${0.05 + s.travel.progress * 0.95})` }} />
-            <span>Rasta khul raha hai</span>
+            <span>Opening the way</span>
           </div>
         </div>
       )}
-      <button className="round cam" aria-label="Camera badlo" onClick={() => engine.switchCam()}>
+      <button className="round cam" aria-label="Change camera" onClick={() => engine.switchCam()}>
         <SwitchCamera />
       </button>
 
       <Joystick engine={engine} />
       <div className="acts">
         <button
-          className="round jump" aria-label="Koodo"
+          className="round jump" aria-label="Jump"
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId)
             engine.setJump(true)
@@ -113,7 +113,7 @@ export function Hud({ engine, s }: { engine: Engine; s: Snapshot }) {
         >
           <ChevronsUp />
         </button>
-        <button className="round" aria-label="Jhuko" aria-pressed={s.crouch} onClick={() => engine.toggleCrouch()}>
+        <button className="round" aria-label="Crouch" aria-pressed={s.crouch} onClick={() => engine.toggleCrouch()}>
           <ChevronsDown />
         </button>
       </div>
@@ -121,22 +121,22 @@ export function Hud({ engine, s }: { engine: Engine; s: Snapshot }) {
       <div className="foot">
         <div className="say" aria-live="polite">{s.toast && <span key={s.toast}>{s.toast}</span>}</div>
         <div className="bars">
-          <Bar v={s.hp} max={20} kind="hp" label="Jaan" />
-          {s.air < 10 && <Bar v={s.air} max={10} kind="air" label="Saans" />}
-          <Bar v={s.food} max={20} kind="food" label="Bhook" />
+          <Bar v={s.hp} max={20} kind="hp" label="Health" />
+          {s.air < 10 && <Bar v={s.air} max={10} kind="air" label="Breath" />}
+          <Bar v={s.food} max={20} kind="food" label="Hunger" />
         </div>
         <div className="belt">
           <div className="ten">
             {s.slots.slice(0, 10).map((slot, i) => (
               <button
                 key={i} className={`slot ${i === s.sel ? 'on' : ''}`} aria-pressed={i === s.sel}
-                aria-label={`Khana ${i + 1}: ${slot ? ITEMS.get(slot.id)!.name : 'khaali'}`} onPointerDown={() => engine.select(i)}
+                aria-label={`Slot ${i + 1}: ${slot ? ITEMS.get(slot.id)!.name : 'empty'}`} onPointerDown={() => engine.select(i)}
               >
                 <ItemIcon engine={engine} slot={slot} />
               </button>
             ))}
           </div>
-          <button className="slot dots" aria-label="Saamaan kholo" onClick={() => engine.open('hand')}>
+          <button className="slot dots" aria-label="Open inventory" onClick={() => engine.open('hand')}>
             <Ellipsis />
           </button>
         </div>

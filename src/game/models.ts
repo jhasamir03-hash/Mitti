@@ -1,7 +1,7 @@
 // Clay-toy characters and hand-held items, built from rounded primitives with vertex colours.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { ATLAS_COLS, ATLAS_ROWS, B, BIOMES, BLOCKS, I, ITEMS } from './blocks'
+import { ATLAS_COLS, ATLAS_ROWS, B, BIOMES, BLOCKS, I, ITEMS, type ArmorKind } from './blocks'
 import { rng } from './noise'
 
 type V3 = [number, number, number]
@@ -475,8 +475,16 @@ export function makeRig(kind: string) {
 }
 
 // ---------- items ----------
-const HEAD_COL = ['#b98552', '#9a9690', '#d5773f', '#d9dde2', '#4b8ff0']
-const EDGE_COL = ['#d9aa74', '#c2beb6', '#f6a672', '#ffffff', '#b4dcff']
+// Wood, Stone, Iron, Diamond and Netherite tool heads
+const HEAD_COL = ['#b98552', '#9a9690', '#d9dde2', '#5bd6c8', '#6c5a55']
+const EDGE_COL = ['#d9aa74', '#c2beb6', '#ffffff', '#b8fff4', '#a8958c']
+// Leather, Iron, Diamond and Netherite armor
+const ARMOR_COL: [string, string][] = [
+  ['#a5673a', '#7c4a26'],
+  ['#b9bec7', '#eef1f5'],
+  ['#3fb8b0', '#9ff1e6'],
+  ['#4a3d3b', '#7a6862'],
+]
 
 /** Tools stand upright: grip near the origin, head at the top. */
 function toolGeo(kind: string, tier: number) {
@@ -500,6 +508,44 @@ function toolGeo(kind: string, tier: number) {
       return merge([
         cyl(wood, 0.036, 0.04, 0.22, { p: [0, 0, 0] }), ball('#f4c542', 0.055, { p: [0, -0.13, 0] }), ring('#f4c542', 0.11, 0.028, { p: [0, 0.24, 0], r: [0, 0, Math.PI] }, Math.PI),
         box(a, 0.11, 0.66, 0.03, { p: [0, 0.46, 0] }), box(b, 0.026, 0.62, 0.042, { p: [0.045, 0.46, 0] }), cone(b, 0.075, 0.18, { p: [0, 0.87, 0], s: [1, 1, 0.3] }),
+      ])
+  }
+}
+/** Armor pieces stand upright like tools, built from the clay-toy palette. */
+function armorGeo(kind: ArmorKind, tier: number) {
+  const [a, b] = ARMOR_COL[tier] ?? ARMOR_COL[0]
+  switch (kind) {
+    case 'helmet':
+      return merge([
+        ball(a, 0.25, { p: [0, 0.36, 0], s: [1, 0.9, 1.05] }),
+        ring(b, 0.25, 0.035, { p: [0, 0.31, 0], r: [Math.PI / 2, 0, 0] }),
+        box(a, 0.07, 0.13, 0.34, { p: [0, 0.5, -0.03] }),
+        ball(b, 0.035, { p: [0, 0.455, -0.26] }),
+      ])
+    case 'chest':
+      return merge([
+        cap(a, 0.2, 0.32, { p: [0, 0.3, 0], s: [1.08, 1, 0.8] }),
+        ball(a, 0.17, { p: [0.24, 0.44, 0], s: [0.95, 0.72, 0.95] }),
+        ball(a, 0.17, { p: [-0.24, 0.44, 0], s: [0.95, 0.72, 0.95] }),
+        box(b, 0.34, 0.06, 0.05, { p: [0, 0.3, -0.2] }),
+        ring(b, 0.18, 0.025, { p: [0, 0.56, 0], r: [Math.PI / 2, 0, 0], s: [1.1, 0.8, 1] }),
+      ])
+    case 'legs':
+      return merge([
+        cap(a, 0.115, 0.3, { p: [0.115, 0.34, 0], s: [1, 1, 0.95] }),
+        cap(a, 0.115, 0.3, { p: [-0.115, 0.34, 0], s: [1, 1, 0.95] }),
+        box(b, 0.38, 0.06, 0.24, { p: [0, 0.57, 0] }),
+        ring(b, 0.12, 0.02, { p: [0.115, 0.16, 0], r: [Math.PI / 2, 0, 0] }),
+        ring(b, 0.12, 0.02, { p: [-0.115, 0.16, 0], r: [Math.PI / 2, 0, 0] }),
+      ])
+    default:
+      return merge([
+        cap(a, 0.11, 0.15, { p: [0.115, 0.26, 0] }),
+        cap(a, 0.11, 0.15, { p: [-0.115, 0.26, 0] }),
+        ball(b, 0.105, { p: [0.115, 0.13, -0.07], s: [1, 0.55, 1.55] }),
+        ball(b, 0.105, { p: [-0.115, 0.13, -0.07], s: [1, 0.55, 1.55] }),
+        ring(b, 0.11, 0.022, { p: [0.115, 0.32, 0], r: [Math.PI / 2, 0, 0] }),
+        ring(b, 0.11, 0.022, { p: [-0.115, 0.32, 0], r: [Math.PI / 2, 0, 0] }),
       ])
   }
 }
@@ -549,6 +595,8 @@ const LOOSE: Record<number, () => THREE.BufferGeometry> = {
     ring('#9ba3ad', 0.2, 0.055, { p: [0.08, 0.42, 0], r: [Math.PI / 2, 0, 0.3] }, 4.2),
     lump('#3b3b44', '#6d6d78', 9), ball('#ff9b36', 0.07, { p: [0.26, 0.2, -0.08] }),
   ]),
+  [I.netherite_scrap]: () => lump('#4a3d3b', '#7a6862', 11),
+  [I.netherite]: () => merge([ingot('#4a3d3b', '#8a766c'), box('#a8958c', 0.3, 0.03, 0.14, { p: [0, 0.36, 0] })]),
 }
 
 /** a small textured version of a block, using the terrain material's vertex layout */
@@ -590,7 +638,7 @@ export class ItemModels {
     const it = ITEMS.get(id)!
     let g = this.geos.get(id)
     if (!g) {
-      g = it.block !== undefined ? blockGeo(id) : it.tool ? toolGeo(it.tool, it.tier!) : LOOSE[id]()
+      g = it.block !== undefined ? blockGeo(id) : it.tool ? toolGeo(it.tool, it.tier!) : it.armor ? armorGeo(it.armor, it.armorTier!) : LOOSE[id]()
       this.geos.set(id, g)
     }
     return new THREE.Mesh(g, it.block !== undefined ? this.terrain : this.loose)

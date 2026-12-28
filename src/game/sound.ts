@@ -61,6 +61,7 @@ export class Sound {
   stepOn() { this.thud(260, 0.07, 0.12) }
   pickup() { this.tone(520, 880, 0.1, 0.16, 'triangle') }
   craft() { this.tone(392, 392, 0.12, 0.2, 'triangle'); this.tone(588, 588, 0.2, 0.2, 'triangle', (this.ctx?.currentTime ?? 0) + 0.09) }
+  equip() { this.thud(760, 0.09, 0.38, 2); this.tone(300, 460, 0.13, 0.16, 'triangle') }
   hit() { this.thud(700, 0.12, 0.6); this.tone(240, 110, 0.12, 0.3, 'square') }
   hurt() { this.tone(300, 120, 0.22, 0.32, 'sawtooth') }
   eat() { this.thud(1100, 0.08, 0.4, 2) }
